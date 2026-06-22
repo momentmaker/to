@@ -256,6 +256,47 @@ def test_sync_fetch_returns_reason_on_empty_transcript(monkeypatch):
     assert result == youtube.FAIL_NO_TRANSCRIPT
 
 
+# ---- transcript wall-clock timeout guard ---------------------------------
+
+@pytest.mark.asyncio
+async def test_transcript_with_timeout_returns_fail_timeout_on_stall(monkeypatch):
+    """A stalled transcript fetch must return FAIL_TIMEOUT, not hang the caller."""
+    import time
+
+    def _slow(video_id):
+        time.sleep(0.4)
+        return "never reached", "en", False
+
+    monkeypatch.setattr(youtube, "_fetch_transcript_sync", _slow)
+    monkeypatch.setattr(youtube, "_TRANSCRIPT_TIMEOUT", 0.05)
+    result = await youtube._transcript_with_timeout("abc12345678")
+    assert result == youtube.FAIL_TIMEOUT
+
+
+@pytest.mark.asyncio
+async def test_transcript_with_timeout_classifies_unexpected_raise(monkeypatch):
+    """An unexpected raise in the sync path (e.g. an import/constructor failure)
+    must be caught and classified — never propagated into the caller's gather,
+    which would break the never-raise contract."""
+    def _boom(video_id):
+        raise RuntimeError("import exploded")
+
+    monkeypatch.setattr(youtube, "_fetch_transcript_sync", _boom)
+    result = await youtube._transcript_with_timeout("abc12345678")
+    assert result == youtube.FAIL_UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_transcript_with_timeout_passes_through_success(monkeypatch):
+    """A fetch that completes within budget returns its tuple unchanged."""
+    monkeypatch.setattr(
+        youtube, "_fetch_transcript_sync",
+        lambda video_id: ("hello world", "en", True),
+    )
+    result = await youtube._transcript_with_timeout("abc12345678")
+    assert result == ("hello world", "en", True)
+
+
 # ---- fetch_transcript (integration) --------------------------------------
 
 _WATCH_HTML = """
