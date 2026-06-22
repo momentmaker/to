@@ -610,6 +610,7 @@ async def test_merge_uses_invidious_description_when_youtube_missing(monkeypatch
     assert out.title == "Inv Title"
     assert out.description == "Inv description body."
     assert out.sources["description"] == "invidious"
+    assert out.sources["title"] == "invidious"
     assert "youtube transcript" in out.text
     assert out.sources["transcript"] == "youtube"
 

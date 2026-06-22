@@ -197,3 +197,40 @@ async def test_fetch_returns_content_for_author_only_response():
     assert out.author == "Some Channel"
     assert out.title is None
     assert out.text == ""
+
+
+@pytest.mark.asyncio
+async def test_fetch_survives_malformed_captions_field_keeping_metadata():
+    """A captions field of the wrong shape must not lose the title or raise."""
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={"title": "T", "captions": {"oops": 1}})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch("dQw4w9WgXcQ", instances=["inv.example"], client=client)
+    assert out is not None
+    assert out.title == "T"
+    assert out.text == ""
+
+
+@pytest.mark.asyncio
+async def test_fetch_skips_instance_returning_non_dict_json():
+    """A JSON array body must skip the instance, not raise."""
+    def _handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if host == "inv.array":
+            return httpx.Response(200, json=["not", "a", "dict"])
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={"title": "Good", "captions": []})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch(
+            "dQw4w9WgXcQ", instances=["inv.array", "inv.good"], client=client,
+        )
+    assert out is not None
+    assert out.title == "Good"
+    assert out.via == "inv.good"

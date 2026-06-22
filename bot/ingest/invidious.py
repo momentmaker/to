@@ -143,21 +143,26 @@ async def fetch(
             data = await _fetch_video(instance, video_id, client)
             if data is None:
                 continue
+            if not isinstance(data, dict):
+                continue
 
             title = (data.get("title") or "").strip() or None
             author = (data.get("author") or "").strip() or None
             description = (data.get("description") or "").strip() or None
 
             text, language_code, is_auto = "", None, None
-            caption = _choose_caption(data.get("captions") or [])
-            if caption is not None:
-                vtt = await _fetch_caption(instance, caption.get("url") or "", client)
-                if vtt:
-                    parsed = _vtt_to_text(vtt)
-                    if parsed:
-                        text = parsed
-                        language_code = caption.get("languageCode")
-                        is_auto = "auto-generated" in (caption.get("label") or "").lower()
+            try:
+                caption = _choose_caption(data.get("captions") or [])
+                if caption is not None:
+                    vtt = await _fetch_caption(instance, caption.get("url") or "", client)
+                    if vtt:
+                        parsed = _vtt_to_text(vtt)
+                        if parsed:
+                            text = parsed
+                            language_code = caption.get("languageCode")
+                            is_auto = "auto-generated" in (caption.get("label") or "").lower()
+            except Exception as e:
+                log.debug("invidious caption processing failed for %s: %s", instance, e)
 
             if not (title or author or description or text):
                 continue
