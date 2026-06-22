@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # wins. Survives individual instances going down without a redeploy.
     # If all listed instances fail, run scripts/zyte_nitter_probe.py to
     # find live ones and update this env var.
-    NITTER_INSTANCES: str = "nitter.tiekoetter.com,nitter.cz,nitter.net,nitter.privacydev.net"
+    NITTER_INSTANCES: str = "xcancel.com,nitter.tiekoetter.com,nitter.net,nitter.privacydev.net"
 
     DAILY_PROMPT_LOCAL_TIME: str = "21:30"
     WEEKLY_DIGEST_ENABLED: bool = False
