@@ -140,3 +140,32 @@ async def test_fetch_skips_exa_when_no_key():
         )
     assert out is None
     assert exa_called["hit"] is False
+
+
+@pytest.mark.asyncio
+async def test_fetch_accepts_comma_separated_redlib_string():
+    """redlib_instances may arrive as a comma-separated string (the form
+    Settings surfaces it as). The .json layer is blocked so the redlib
+    string path is exercised."""
+    redlib_html = (
+        '<meta property="og:title" content="Redlib Title">'
+        '<meta property="og:description" content="redlib body">'
+    )
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).endswith(".json"):
+            return httpx.Response(403)
+        if request.url.host == "redlib.example":
+            return httpx.Response(200, text=redlib_html)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await reddit.fetch(
+            "https://reddit.com/r/foo/comments/1/bar",
+            redlib_instances="redlib.example, redlib2.example",
+            exa_api_key="", client=client,
+        )
+    assert out is not None
+    assert out.title == "Redlib Title"
+    assert out.text == "redlib body"

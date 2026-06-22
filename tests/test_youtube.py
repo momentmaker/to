@@ -659,12 +659,12 @@ async def test_scrape_url_youtube_payload_carries_sources():
     )
     settings = Settings(
         TELEGRAM_BOT_TOKEN="x", TELEGRAM_OWNER_ID=1, DOB="1990-01-01",
-        ANTHROPIC_API_KEY="k",
+        ANTHROPIC_API_KEY="k", INVIDIOUS_INSTANCES="sentinel.example.com",
     )
     with patch("bot.ingest.router.youtube.fetch", AsyncMock(return_value=fake)) as m:
         result = await scrape_url(
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ", settings=settings,
         )
     # The router must forward the configured instances to youtube.fetch.
-    assert m.await_args.kwargs["instances"] == settings.INVIDIOUS_INSTANCES
+    assert m.await_args.kwargs["instances"] == "sentinel.example.com"
     assert result.payload["sources"] == {"title": "youtube", "transcript": "invidious"}
