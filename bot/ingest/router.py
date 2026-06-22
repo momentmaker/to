@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from bot.config import Settings
-from bot.ingest import exa, generic, hn, nitter, youtube, zyte
+from bot.ingest import generic, hn, nitter, reddit, youtube, zyte
 from bot.ingest.urls import classify_url, extract_url
 
 log = logging.getLogger(__name__)
@@ -186,7 +186,7 @@ async def scrape_url(url: str, *, settings: Settings) -> UrlScrapeResult:
         )
 
     if kind == "youtube":
-        yt = await youtube.fetch(url)
+        yt = await youtube.fetch(url, instances=settings.INVIDIOUS_INSTANCES)
         # None only for non-YouTube URLs (shouldn't happen given classify_url
         # already routed us here, but handle defensively).
         if yt is None:
@@ -224,6 +224,7 @@ async def scrape_url(url: str, *, settings: Settings) -> UrlScrapeResult:
                 # you'd look at a `.md` six months later and have no idea
                 # why `text` is empty.
                 "transcript_error": yt.transcript_error,
+                "sources": yt.sources,
             },
             content=content,
             # Only surface transcript_error as scrape_error when we truly
@@ -238,23 +239,23 @@ async def scrape_url(url: str, *, settings: Settings) -> UrlScrapeResult:
         )
 
     if kind == "reddit":
-        if not settings.EXA_API_KEY:
+        rc = await reddit.fetch(
+            url,
+            redlib_instances=settings.REDLIB_INSTANCES,
+            exa_api_key=settings.EXA_API_KEY,
+        )
+        if rc is None:
             return UrlScrapeResult(
-                source=kind, payload={}, content=url, error="EXA_API_KEY not configured",
-            )
-        ec = await exa.fetch_content(url, api_key=settings.EXA_API_KEY)
-        if ec is None:
-            return UrlScrapeResult(
-                source=kind, payload={}, content=url, error="exa returned no content",
+                source="reddit", payload={}, content=url,
+                error=(
+                    "reddit fetch failed (.json, redlib, and exa all failed). "
+                    "paste the post text as a regular message if you want the content."
+                ),
             )
         return UrlScrapeResult(
-            source=kind,
-            payload={
-                "title": ec.title,
-                "author": ec.author,
-                "text": ec.text,
-            },
-            content=(ec.title + "\n\n" + ec.text) if ec.title else ec.text,
+            source="reddit",
+            payload={"title": rc.title, "author": rc.author, "text": rc.text},
+            content=((rc.title + "\n\n" + rc.text).rstrip() if rc.title else rc.text),
         )
 
     # generic article

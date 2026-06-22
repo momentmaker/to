@@ -21,11 +21,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+
+from bot.ingest import invidious
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +69,7 @@ class YouTubeContent:
     language_code: str | None  # None when we have no transcript
     is_auto_generated: bool | None  # None when we have no transcript
     transcript_error: str | None   # FAIL_* string when the transcript part failed
+    sources: dict[str, str] = field(default_factory=dict)  # field -> "youtube"|"invidious"
 
 
 # Distinct failure reasons surfaced back to the user via scrape_error. Lets
@@ -289,20 +292,18 @@ def _fetch_transcript_sync(
 async def fetch(
     url: str,
     *,
+    instances: list[str] | str = "",
     client: httpx.AsyncClient | None = None,
 ) -> YouTubeContent | None:
-    """Best-effort fetch of a YouTube URL's metadata + captions.
+    """Best-effort fetch of a YouTube URL's metadata + captions, merging the
+    direct path (oEmbed + watch scrape + youtube-transcript-api) with an
+    Invidious fallback per field.
 
-    Returns None only when the URL isn't a YouTube URL at all. In every
-    other case — transcripts disabled, IP blocked, private video, no
-    captions — returns a YouTubeContent populated with whatever we COULD
-    get (title / author / description). That way a YouTube capture
-    always has more content than a bare URL, matching what Telegram's
-    own link preview shows.
-
-    The `transcript_error` field carries the FAIL_* string when the
-    transcript part specifically failed, so the caller can surface that
-    in scrape_error while still using the metadata for content.
+    Returns None only when the URL isn't a YouTube URL at all. Otherwise
+    returns a YouTubeContent populated with the best of both sources, with
+    `sources` recording which source supplied each surfaced field.
+    `transcript_error` carries the direct path's classified failure only when
+    NEITHER source produced a transcript.
     """
     video_id = extract_video_id(url)
     if video_id is None:
@@ -312,31 +313,63 @@ async def fetch(
     if owned:
         client = httpx.AsyncClient(timeout=_OEMBED_TIMEOUT)
     try:
-        # All three fetches run in parallel — the transcript call is the
-        # slowest and most likely to fail, but oEmbed + description almost
-        # always succeed (different endpoint, less aggressively rate-limited).
         oembed_task = _fetch_oembed(url, client)
         description_task = _fetch_description(video_id, client)
         transcript_task = asyncio.to_thread(_fetch_transcript_sync, video_id)
+        invidious_task = invidious.fetch(video_id, instances=instances, client=client)
 
-        (title, author), description, transcript = await asyncio.gather(
-            oembed_task, description_task, transcript_task,
+        (yt_title, yt_author), yt_description, transcript, inv = await asyncio.gather(
+            oembed_task, description_task, transcript_task, invidious_task,
         )
 
         if isinstance(transcript, str):
-            # Transcript failed with a classified reason; keep metadata.
-            return YouTubeContent(
-                url=url, video_id=video_id,
-                title=title, author=author, description=description,
-                text="", language_code=None, is_auto_generated=None,
-                transcript_error=transcript,
-            )
-        text, language_code, is_auto = transcript
+            yt_text, yt_lang, yt_auto, transcript_reason = "", None, None, transcript
+        else:
+            yt_text, yt_lang, yt_auto = transcript
+            transcript_reason = None
+
+        inv_title = inv.title if inv else None
+        inv_author = inv.author if inv else None
+        inv_description = inv.description if inv else None
+        inv_text = inv.text if inv else ""
+
+        sources: dict[str, str] = {}
+
+        title = yt_title or inv_title
+        if yt_title:
+            sources["title"] = "youtube"
+        elif inv_title:
+            sources["title"] = "invidious"
+
+        author = yt_author or inv_author
+        if yt_author:
+            sources["author"] = "youtube"
+        elif inv_author:
+            sources["author"] = "invidious"
+
+        description = yt_description or inv_description
+        if yt_description:
+            sources["description"] = "youtube"
+        elif inv_description:
+            sources["description"] = "invidious"
+
+        if yt_text:
+            text, language_code, is_auto = yt_text, yt_lang, yt_auto
+            sources["transcript"] = "youtube"
+            transcript_error = None
+        elif inv_text:
+            text, language_code, is_auto = inv_text, inv.language_code, inv.is_auto_generated
+            sources["transcript"] = "invidious"
+            transcript_error = None
+        else:
+            text, language_code, is_auto = "", None, None
+            transcript_error = transcript_reason
+
         return YouTubeContent(
             url=url, video_id=video_id,
             title=title, author=author, description=description,
             text=text, language_code=language_code, is_auto_generated=is_auto,
-            transcript_error=None,
+            transcript_error=transcript_error, sources=sources,
         )
     finally:
         if owned:
