@@ -22,8 +22,8 @@ import httpx
 # as YouTube blocks them — re-probe and re-order by reliability.
 INSTANCES = [
     "inv.nadeko.net",
+    "inv.thepixora.com",
     "invidious.nerdvpn.de",
-    "iv.melmac.space",
     "invidious.privacyredirect.com",
     "yewtu.be",
 ]

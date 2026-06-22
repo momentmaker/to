@@ -43,17 +43,17 @@ class Settings(BaseSettings):
     # direct path; whichever returns each field wins. Must be API-enabled
     # instances (many disable /api/v1). Comma-separated, tried in order.
     # Probe-verify with scripts/invidious_probe.py when captures go thin.
-    INVIDIOUS_INSTANCES: str = "inv.nadeko.net,invidious.nerdvpn.de,iv.melmac.space"
+    INVIDIOUS_INSTANCES: str = "inv.nadeko.net,inv.thepixora.com,invidious.nerdvpn.de"
     # redlib instances for the Reddit fallback (.json -> redlib -> Exa).
-    # Comma-separated, tried in order. These rot like Nitter — re-curate
-    # when reddit captures start degrading to bare URLs.
-    REDLIB_INSTANCES: str = "redlib.catsarch.com,safereddit.com,redlib.perennialte.ch"
+    # Comma-separated, tried in order. These rot like Nitter — re-curate with
+    # scripts/redlib_probe.py when reddit captures start degrading to bare URLs.
+    REDLIB_INSTANCES: str = "redlib.catsarch.com,redlib.perennialte.ch,redlib.r4fo.com,redlib.privacyredirect.com"
     # X/Twitter URLs route through Nitter (via Zyte for the Anubis PoW).
     # Comma-separated list — tried in order, first one that serves content
     # wins. Survives individual instances going down without a redeploy.
     # If all listed instances fail, run scripts/zyte_nitter_probe.py to
     # find live ones and update this env var.
-    NITTER_INSTANCES: str = "xcancel.com,nitter.tiekoetter.com,nitter.net,nitter.privacydev.net"
+    NITTER_INSTANCES: str = "xcancel.com,nitter.poast.org,nitter.tiekoetter.com"
 
     DAILY_PROMPT_LOCAL_TIME: str = "21:30"
     WEEKLY_DIGEST_ENABLED: bool = False
