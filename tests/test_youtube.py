@@ -524,3 +524,121 @@ async def test_scrape_url_youtube_surfaces_error_only_when_truly_empty():
         )
     assert result.source == "youtube"
     assert result.error == youtube.FAIL_IP_BLOCKED
+
+
+# ---- Invidious per-field merge -------------------------------------------
+
+_INV_VIDEO_JSON = {
+    "title": "Inv Title",
+    "author": "Inv Author",
+    "description": "Inv description body.",
+    "captions": [
+        {"label": "English", "languageCode": "en",
+         "url": "/api/v1/captions/dQw4w9WgXcQ?label=English"},
+    ],
+}
+_INV_CAPTION_VTT = (
+    "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\ninvidious transcript line\n"
+)
+
+
+@pytest.mark.asyncio
+async def test_merge_uses_invidious_transcript_when_youtube_ip_blocked(monkeypatch):
+    """YouTube transcript IP-blocked, but Invidious supplies it → no error,
+    transcript present, provenance records invidious."""
+    def _handler(request: httpx.Request) -> httpx.Response:
+        u = str(request.url)
+        if "oembed" in u:
+            return httpx.Response(200, json={"title": "YT Title", "author_name": "YT Author"})
+        if "/watch" in u:
+            return httpx.Response(200, text=_WATCH_HTML)
+        if "/api/v1/videos/" in u:
+            return httpx.Response(200, json=_INV_VIDEO_JSON)
+        if "/api/v1/captions/" in u:
+            return httpx.Response(200, text=_INV_CAPTION_VTT)
+        return httpx.Response(404)
+
+    from youtube_transcript_api import IpBlocked
+    class _FakeApi:
+        def __init__(self): pass
+        def fetch(self, vid, languages): raise IpBlocked(vid)
+    monkeypatch.setattr("youtube_transcript_api.YouTubeTranscriptApi", _FakeApi)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await youtube.fetch(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            instances=["inv.example"], client=client,
+        )
+    assert out is not None
+    assert out.title == "YT Title"          # YouTube wins (present)
+    assert "invidious transcript line" in out.text
+    assert out.transcript_error is None     # Invidious filled the gap
+    assert out.sources["transcript"] == "invidious"
+    assert out.sources["title"] == "youtube"
+
+
+@pytest.mark.asyncio
+async def test_merge_uses_invidious_description_when_youtube_missing(monkeypatch):
+    """Watch-page description blocked, oEmbed down — Invidious supplies title
+    + description; YouTube supplies the transcript."""
+    def _handler(request: httpx.Request) -> httpx.Response:
+        u = str(request.url)
+        if "oembed" in u:
+            return httpx.Response(500)
+        if "/watch" in u:
+            return httpx.Response(429)       # description blocked
+        if "/api/v1/videos/" in u:
+            return httpx.Response(200, json=_INV_VIDEO_JSON)
+        if "/api/v1/captions/" in u:
+            return httpx.Response(200, text=_INV_CAPTION_VTT)
+        return httpx.Response(404)
+
+    class _FakeApi:
+        def __init__(self): pass
+        def fetch(self, vid, languages):
+            return _fake_fetched([_fake_snippet("youtube transcript")])
+    monkeypatch.setattr("youtube_transcript_api.YouTubeTranscriptApi", _FakeApi)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await youtube.fetch(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            instances=["inv.example"], client=client,
+        )
+    assert out is not None
+    assert out.title == "Inv Title"
+    assert out.description == "Inv description body."
+    assert out.sources["description"] == "invidious"
+    assert "youtube transcript" in out.text
+    assert out.sources["transcript"] == "youtube"
+
+
+@pytest.mark.asyncio
+async def test_merge_both_sources_dead_preserves_classified_error(monkeypatch):
+    """YouTube transcript IP-blocked AND Invidious down → transcript empty,
+    classified error preserved (matches pre-merge behaviour)."""
+    def _handler(request: httpx.Request) -> httpx.Response:
+        u = str(request.url)
+        if "oembed" in u:
+            return httpx.Response(200, json={"title": "YT Title", "author_name": "a"})
+        if "/watch" in u:
+            return httpx.Response(200, text=_WATCH_HTML)
+        return httpx.Response(500)   # invidious endpoints all fail
+
+    from youtube_transcript_api import IpBlocked
+    class _FakeApi:
+        def __init__(self): pass
+        def fetch(self, vid, languages): raise IpBlocked(vid)
+    monkeypatch.setattr("youtube_transcript_api.YouTubeTranscriptApi", _FakeApi)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await youtube.fetch(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            instances=["inv.example"], client=client,
+        )
+    assert out is not None
+    assert out.text == ""
+    assert out.transcript_error == youtube.FAIL_IP_BLOCKED
+    assert "transcript" not in out.sources
