@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # direct path; whichever returns each field wins. Must be API-enabled
     # instances (many disable /api/v1). Comma-separated, tried in order.
     # Probe-verify with scripts/invidious_probe.py when captures go thin.
-    INVIDIOUS_INSTANCES: str = "inv.nadeko.net,inv.thepixora.com,invidious.nerdvpn.de"
+    INVIDIOUS_INSTANCES: str = "inv.thepixora.com,inv.nadeko.net,invidious.nerdvpn.de"
     # redlib instances for the Reddit fallback (.json -> redlib -> Exa).
     # Comma-separated, tried in order. These rot like Nitter — re-curate with
     # scripts/redlib_probe.py when reddit captures start degrading to bare URLs.
