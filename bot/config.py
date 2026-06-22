@@ -39,6 +39,11 @@ class Settings(BaseSettings):
 
     ZYTE_API_KEY: str = ""
     EXA_API_KEY: str = ""
+    # YouTube URLs also try Invidious (alt frontend) in parallel with the
+    # direct path; whichever returns each field wins. Must be API-enabled
+    # instances (many disable /api/v1). Comma-separated, tried in order.
+    # Probe-verify with scripts/invidious_probe.py when captures go thin.
+    INVIDIOUS_INSTANCES: str = "inv.nadeko.net,invidious.nerdvpn.de,iv.melmac.space"
     # X/Twitter URLs route through Nitter (via Zyte for the Anubis PoW).
     # Comma-separated list — tried in order, first one that serves content
     # wins. Survives individual instances going down without a redeploy.

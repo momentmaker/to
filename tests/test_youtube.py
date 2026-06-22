@@ -643,3 +643,28 @@ async def test_merge_both_sources_dead_preserves_classified_error(monkeypatch):
     assert out.text == ""
     assert out.transcript_error == youtube.FAIL_IP_BLOCKED
     assert "transcript" not in out.sources
+
+
+@pytest.mark.asyncio
+async def test_scrape_url_youtube_payload_carries_sources():
+    from bot.config import Settings
+    from bot.ingest.router import scrape_url
+    fake = youtube.YouTubeContent(
+        url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        video_id="dQw4w9WgXcQ",
+        title="T", author="A", description="D",
+        text="transcript", language_code="en", is_auto_generated=False,
+        transcript_error=None,
+        sources={"title": "youtube", "transcript": "invidious"},
+    )
+    settings = Settings(
+        TELEGRAM_BOT_TOKEN="x", TELEGRAM_OWNER_ID=1, DOB="1990-01-01",
+        ANTHROPIC_API_KEY="k",
+    )
+    with patch("bot.ingest.router.youtube.fetch", AsyncMock(return_value=fake)) as m:
+        result = await scrape_url(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ", settings=settings,
+        )
+    # The router must forward the configured instances to youtube.fetch.
+    assert m.await_args.kwargs["instances"] == settings.INVIDIOUS_INSTANCES
+    assert result.payload["sources"] == {"title": "youtube", "transcript": "invidious"}

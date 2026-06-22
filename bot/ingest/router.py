@@ -186,7 +186,7 @@ async def scrape_url(url: str, *, settings: Settings) -> UrlScrapeResult:
         )
 
     if kind == "youtube":
-        yt = await youtube.fetch(url)
+        yt = await youtube.fetch(url, instances=settings.INVIDIOUS_INSTANCES)
         # None only for non-YouTube URLs (shouldn't happen given classify_url
         # already routed us here, but handle defensively).
         if yt is None:
@@ -224,6 +224,7 @@ async def scrape_url(url: str, *, settings: Settings) -> UrlScrapeResult:
                 # you'd look at a `.md` six months later and have no idea
                 # why `text` is empty.
                 "transcript_error": yt.transcript_error,
+                "sources": yt.sources,
             },
             content=content,
             # Only surface transcript_error as scrape_error when we truly
