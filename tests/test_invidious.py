@@ -177,3 +177,23 @@ async def test_fetch_accepts_comma_separated_string():
             "dQw4w9WgXcQ", instances="inv.a, inv.b", client=client,
         )
     assert out is not None
+
+
+@pytest.mark.asyncio
+async def test_fetch_returns_content_for_author_only_response():
+    """A video response with only an author (no title/description/captions)
+    is still a usable capture — author is a declared field."""
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={"author": "Some Channel", "captions": []})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch(
+            "dQw4w9WgXcQ", instances=["inv.example"], client=client,
+        )
+    assert out is not None
+    assert out.author == "Some Channel"
+    assert out.title is None
+    assert out.text == ""

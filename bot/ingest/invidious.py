@@ -93,7 +93,8 @@ async def _fetch_video(
         return None
     try:
         return resp.json()
-    except Exception:
+    except Exception as e:
+        log.debug("invidious bad JSON from %s: %s", url, e)
         return None
 
 
@@ -102,7 +103,7 @@ async def _fetch_caption(
 ) -> str | None:
     if not caption_url:
         return None
-    full = caption_url if caption_url.startswith("http") else f"https://{instance}{caption_url}"
+    full = caption_url if caption_url.startswith(("https://", "http://")) else f"https://{instance}{caption_url}"
     try:
         resp = await client.get(
             full, headers={"User-Agent": _UA}, timeout=_TIMEOUT,
@@ -158,7 +159,7 @@ async def fetch(
                         language_code = caption.get("languageCode")
                         is_auto = "auto-generated" in (caption.get("label") or "").lower()
 
-            if not (title or description or text):
+            if not (title or author or description or text):
                 continue
 
             return InvidiousContent(
