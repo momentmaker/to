@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -26,6 +27,9 @@ _TIMEOUT = 12.0
 _UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 # Caption languages to prefer, in order — mirrors youtube._TRANSCRIPT_LANGS.
 _LANGS: tuple[str, ...] = ("en", "en-US", "en-GB")
+_DESCRIPTION_MAX_CHARS = 2000
+_CAPTION_MAX_CHARS = 500_000
+_VTT_TAG_RE = re.compile(r"<[^>]+>")
 
 
 @dataclass
@@ -38,6 +42,15 @@ class InvidiousContent:
     language_code: str | None
     is_auto_generated: bool | None
     via: str                        # instance host that served it (diagnostics)
+
+
+def _clean_str(value: object) -> str | None:
+    """Coerce an instance-supplied field to a clean string or None. A hostile
+    or buggy instance can return non-string JSON values; this keeps fetch()'s
+    never-raise contract from breaking on `.strip()` of a non-str."""
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None
 
 
 def _vtt_to_text(vtt: str) -> str:
@@ -55,7 +68,7 @@ def _vtt_to_text(vtt: str) -> str:
             continue
         if line.isdigit():
             continue
-        line = re.sub(r"<[^>]+>", "", line).strip()
+        line = _VTT_TAG_RE.sub("", line).strip()
         if line:
             lines.append(line)
     deduped: list[str] = []
@@ -65,7 +78,7 @@ def _vtt_to_text(vtt: str) -> str:
     return " ".join(deduped).strip()
 
 
-def _choose_caption(captions: list[dict]) -> dict | None:
+def _choose_caption(captions: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Pick a caption track: preferred English variants first, else the first
     track the video has."""
     if not captions:
@@ -79,7 +92,7 @@ def _choose_caption(captions: list[dict]) -> dict | None:
 
 async def _fetch_video(
     instance: str, video_id: str, client: httpx.AsyncClient,
-) -> dict | None:
+) -> dict[str, Any] | None:
     url = f"https://{instance}/api/v1/videos/{video_id}"
     try:
         resp = await client.get(
@@ -114,7 +127,7 @@ async def _fetch_caption(
         return None
     if resp.status_code != 200 or not resp.text:
         return None
-    return resp.text
+    return resp.text[:_CAPTION_MAX_CHARS]
 
 
 async def fetch(
@@ -146,9 +159,11 @@ async def fetch(
             if not isinstance(data, dict):
                 continue
 
-            title = (data.get("title") or "").strip() or None
-            author = (data.get("author") or "").strip() or None
-            description = (data.get("description") or "").strip() or None
+            title = _clean_str(data.get("title"))
+            author = _clean_str(data.get("author"))
+            description = _clean_str(data.get("description"))
+            if description and len(description) > _DESCRIPTION_MAX_CHARS:
+                description = description[:_DESCRIPTION_MAX_CHARS].rsplit(" ", 1)[0] + "…"
 
             text, language_code, is_auto = "", None, None
             try:
@@ -160,7 +175,8 @@ async def fetch(
                         if parsed:
                             text = parsed
                             language_code = caption.get("languageCode")
-                            is_auto = "auto-generated" in (caption.get("label") or "").lower()
+                            label = (caption.get("label") or "").lower()
+                            is_auto = True if "auto-generated" in label else None
             except Exception as e:
                 log.debug("invidious caption processing failed for %s: %s", instance, e)
 

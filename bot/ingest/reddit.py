@@ -35,6 +35,15 @@ _OG_DESC_RE = re.compile(
 )
 
 
+def _clean_str(value: object) -> str | None:
+    """Coerce an instance-supplied field to a clean string or None. A hostile
+    or buggy instance can return non-string JSON values; this keeps fetch()'s
+    never-raise contract from breaking on `.strip()` of a non-str."""
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None
+
+
 @dataclass
 class RedditContent:
     url: str
@@ -50,7 +59,8 @@ def _unescape(text: str) -> str:
 
 
 def _to_json_url(url: str) -> str:
-    """Normalize any Reddit thread URL to www.reddit.com/<path>.json."""
+    """Normalize any Reddit thread URL to www.reddit.com/<path>.json.
+    The query string is intentionally dropped — the .json API ignores it."""
     p = urlparse(url)
     path = (p.path or "/").rstrip("/")
     return f"https://www.reddit.com{path}.json"
@@ -75,9 +85,11 @@ async def _fetch_reddit_json(
         post = data[0]["data"]["children"][0]["data"]
     except (ValueError, KeyError, IndexError, TypeError):
         return None
-    title = (post.get("title") or "").strip() or None
-    author = (post.get("author") or "").strip() or None
-    text = (post.get("selftext") or "").strip()
+    if not isinstance(post, dict):
+        return None
+    title = _clean_str(post.get("title"))
+    author = _clean_str(post.get("author"))
+    text = _clean_str(post.get("selftext")) or ""
     if not (title or text):
         return None
     return RedditContent(url=url, title=title, author=author, text=text)

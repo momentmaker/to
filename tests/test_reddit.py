@@ -169,3 +169,41 @@ async def test_fetch_accepts_comma_separated_redlib_string():
     assert out is not None
     assert out.title == "Redlib Title"
     assert out.text == "redlib body"
+
+
+# ---- FIX #1 new tests -------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_fetch_never_raises_on_non_string_reddit_json_fields():
+    """reddit .json with non-string title/selftext must not raise; falls through."""
+    bad_json = [{"data": {"children": [{"data": {"title": 123, "selftext": ["x"]}}]}},
+                {"data": {"children": []}}]
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).endswith(".json"):
+            return httpx.Response(200, json=bad_json)
+        return httpx.Response(404)  # redlib down
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await reddit.fetch(
+            "https://reddit.com/r/foo/comments/1/bar",
+            redlib_instances=["redlib.example"], exa_api_key="", client=client,
+        )
+    assert out is None  # non-string fields unusable, redlib down, no exa -> None, no raise
+
+
+@pytest.mark.asyncio
+async def test_fetch_never_raises_on_non_dict_reddit_post():
+    bad_json = [{"data": {"children": [{"data": "not-a-dict"}]}}, {"data": {"children": []}}]
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).endswith(".json"):
+            return httpx.Response(200, json=bad_json)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await reddit.fetch(
+            "https://reddit.com/r/foo/comments/1/bar",
+            redlib_instances=["redlib.example"], exa_api_key="", client=client,
+        )
+    assert out is None

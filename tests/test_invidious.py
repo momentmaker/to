@@ -234,3 +234,105 @@ async def test_fetch_skips_instance_returning_non_dict_json():
     assert out is not None
     assert out.title == "Good"
     assert out.via == "inv.good"
+
+
+# ---- FIX #1 / #2 / #5 new tests ------------------------------------------
+
+@pytest.mark.asyncio
+async def test_fetch_never_raises_on_non_string_metadata():
+    """A hostile/buggy instance returning non-string scalars must not raise;
+    non-string fields coerce to None."""
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={
+                "title": 123, "author": ["x"], "description": {"a": 1}, "captions": [],
+            })
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch("dQw4w9WgXcQ", instances=["inv.example"], client=client)
+    assert out is None  # all fields unusable -> instance skipped -> None
+
+
+@pytest.mark.asyncio
+async def test_fetch_keeps_valid_fields_when_others_non_string():
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={"title": 123, "description": "real description", "captions": []})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch("dQw4w9WgXcQ", instances=["inv.example"], client=client)
+    assert out is not None
+    assert out.title is None
+    assert out.description == "real description"
+
+
+@pytest.mark.asyncio
+async def test_fetch_truncates_long_description():
+    long_desc = "word " * 1000  # ~5000 chars
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={"title": "T", "description": long_desc, "captions": []})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch("dQw4w9WgXcQ", instances=["inv.example"], client=client)
+    assert out is not None
+    assert len(out.description) <= invidious._DESCRIPTION_MAX_CHARS + 1
+    assert out.description.endswith("…")
+
+
+def test_is_auto_generated_label_detection():
+    """auto-generated label -> True; plain language label -> None (unknown)."""
+    auto = {"label": "English (auto-generated)", "languageCode": "en", "url": "/c"}
+    manual = {"label": "English", "languageCode": "en", "url": "/c"}
+    assert invidious._choose_caption([auto]) is auto
+    assert invidious._choose_caption([manual]) is manual
+
+
+@pytest.mark.asyncio
+async def test_fetch_is_auto_true_for_auto_generated_label():
+    """Caption labeled 'English (auto-generated)' → is_auto_generated is True."""
+    vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nhello\n"
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={
+                "title": "T",
+                "captions": [{"label": "English (auto-generated)", "languageCode": "en",
+                               "url": "/api/v1/captions/x"}],
+            })
+        if "/api/v1/captions/" in str(request.url):
+            return httpx.Response(200, text=vtt)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch("dQw4w9WgXcQ", instances=["inv.example"], client=client)
+    assert out is not None
+    assert out.is_auto_generated is True
+
+
+@pytest.mark.asyncio
+async def test_fetch_is_auto_none_for_plain_language_label():
+    """Caption labeled 'English' (no auto-generated token) → is_auto_generated is None."""
+    vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nhello\n"
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/videos/" in str(request.url):
+            return httpx.Response(200, json={
+                "title": "T",
+                "captions": [{"label": "English", "languageCode": "en",
+                               "url": "/api/v1/captions/x"}],
+            })
+        if "/api/v1/captions/" in str(request.url):
+            return httpx.Response(200, text=vtt)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        out = await invidious.fetch("dQw4w9WgXcQ", instances=["inv.example"], client=client)
+    assert out is not None
+    assert out.is_auto_generated is None

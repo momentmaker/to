@@ -325,9 +325,8 @@ async def fetch(
         if isinstance(transcript, str):
             yt_text, yt_lang, yt_auto, transcript_reason = "", None, None, transcript
         else:
-            yt_text, yt_lang, yt_auto, transcript_reason = (
-                transcript[0], transcript[1], transcript[2], None,
-            )
+            yt_text, yt_lang, yt_auto = transcript
+            transcript_reason = None
 
         inv_title = inv.title if inv else None
         inv_author = inv.author if inv else None
@@ -343,6 +342,10 @@ async def fetch(
             sources["title"] = "invidious"
 
         author = yt_author or inv_author
+        if yt_author:
+            sources["author"] = "youtube"
+        elif inv_author:
+            sources["author"] = "invidious"
 
         description = yt_description or inv_description
         if yt_description:
