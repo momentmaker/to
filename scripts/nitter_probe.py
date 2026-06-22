@@ -22,18 +22,17 @@ from urllib.parse import urlparse
 import httpx
 
 
-# Community-maintained list. Current as of early 2026 — instances rotate
-# in and out of service as X blocks them. Ordered by perceived reliability.
+# Community-maintained list. Current as of mid-2026 — most original Nitter
+# instances died after X killed the guest API in 2024; xcancel.com is the
+# maintained-fork survivor. Ordered by perceived reliability; re-check the
+# live tracker at https://status.d420.de/ when curating.
 INSTANCES = [
+    "xcancel.com",
+    "nitter.poast.org",
+    "nitter.tiekoetter.com",
     "nitter.net",
     "nitter.privacydev.net",
-    "nitter.tiekoetter.com",
-    "nitter.poast.org",
-    "nitter.cz",
-    "nitter.fdn.fr",
-    "nitter.1d4.us",
     "nitter.kavin.rocks",
-    "nitter.unixfox.eu",
 ]
 
 TIMEOUT = 8.0

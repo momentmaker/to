@@ -36,6 +36,10 @@ _OEMBED_URL = "https://www.youtube.com/oembed"
 _WATCH_URL = "https://www.youtube.com/watch"
 _OEMBED_TIMEOUT = 10.0
 _WATCH_TIMEOUT = 10.0
+# youtube-transcript-api uses a requests.Session with no timeout, so a stalled
+# (not refused) connection would hang the whole fetch until the OS TCP timeout
+# fires (minutes). This bounds the transcript leg's wall-clock.
+_TRANSCRIPT_TIMEOUT = 30.0
 # YouTube video IDs are always exactly 11 chars from [A-Za-z0-9_-].
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 # Transcript languages to try in order. English first; any-English second.
@@ -93,6 +97,10 @@ FAIL_VIDEO_UNAVAILABLE = (
 FAIL_UNKNOWN = (
     "transcript unavailable (unknown reason). try again later, or paste a "
     "transcript manually."
+)
+FAIL_TIMEOUT = (
+    "transcript timed out: the captions request stalled past the wall-clock "
+    "budget (slow or hung connection). try again later."
 )
 
 
@@ -289,6 +297,31 @@ def _fetch_transcript_sync(
     return text, language_code, is_generated
 
 
+async def _transcript_with_timeout(video_id: str) -> tuple[str, str, bool] | str:
+    """Run the blocking transcript fetch in a thread under a wall-clock budget.
+
+    asyncio.wait_for bounds the stalled-connection case. Any failure — the
+    timeout, or an unexpected raise in the sync path (an import or constructor
+    error sits outside _fetch_transcript_sync's own try) — is classified into a
+    FAIL_* string so it never propagates through fetch()'s asyncio.gather and
+    breaks the never-raise contract.
+    """
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_fetch_transcript_sync, video_id),
+            timeout=_TRANSCRIPT_TIMEOUT,
+        )
+    except asyncio.TimeoutError:
+        log.warning("youtube transcript timed out for %s", video_id)
+        return FAIL_TIMEOUT
+    except Exception as e:
+        log.warning(
+            "youtube transcript wrapper error for %s: %s: %s",
+            video_id, type(e).__name__, e,
+        )
+        return FAIL_UNKNOWN
+
+
 async def fetch(
     url: str,
     *,
@@ -315,7 +348,7 @@ async def fetch(
     try:
         oembed_task = _fetch_oembed(url, client)
         description_task = _fetch_description(video_id, client)
-        transcript_task = asyncio.to_thread(_fetch_transcript_sync, video_id)
+        transcript_task = _transcript_with_timeout(video_id)
         invidious_task = invidious.fetch(video_id, instances=instances, client=client)
 
         (yt_title, yt_author), yt_description, transcript, inv = await asyncio.gather(
