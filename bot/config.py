@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # instances (many disable /api/v1). Comma-separated, tried in order.
     # Probe-verify with scripts/invidious_probe.py when captures go thin.
     INVIDIOUS_INSTANCES: str = "inv.nadeko.net,invidious.nerdvpn.de,iv.melmac.space"
+    # redlib instances for the Reddit fallback (.json -> redlib -> Exa).
+    # Comma-separated, tried in order. These rot like Nitter — re-curate
+    # when reddit captures start degrading to bare URLs.
+    REDLIB_INSTANCES: str = "redlib.catsarch.com,safereddit.com,redlib.perennialte.ch"
     # X/Twitter URLs route through Nitter (via Zyte for the Anubis PoW).
     # Comma-separated list — tried in order, first one that serves content
     # wins. Survives individual instances going down without a redeploy.

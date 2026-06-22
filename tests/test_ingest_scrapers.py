@@ -187,15 +187,30 @@ async def test_scrape_url_routes_hn_to_hn_scraper():
 
 
 @pytest.mark.asyncio
-async def test_scrape_url_routes_reddit_via_exa():
-    fake_ec = exa.ExaContent(url="https://reddit.com/r/foo", title="t", author="u", text="body")
-    with patch("bot.ingest.router.exa.fetch_content", AsyncMock(return_value=fake_ec)) as m:
+async def test_scrape_url_routes_reddit_via_handler():
+    from bot.ingest import reddit as reddit_mod
+    fake = reddit_mod.RedditContent(
+        url="https://reddit.com/r/foo", title="t", author="u", text="body",
+    )
+    with patch(
+        "bot.ingest.router.reddit.fetch", AsyncMock(return_value=fake),
+    ) as m:
         result = await scrape_url(
             "https://reddit.com/r/foo", settings=_settings(EXA_API_KEY="K"),
         )
+    m.assert_awaited_once()
     assert result.source == "reddit"
     assert result.content.startswith("t\n\nbody")
-    m.assert_awaited_once()
+    assert result.payload == {"title": "t", "author": "u", "text": "body"}
+
+
+@pytest.mark.asyncio
+async def test_scrape_url_reddit_degrades_when_all_layers_fail():
+    with patch("bot.ingest.router.reddit.fetch", AsyncMock(return_value=None)):
+        result = await scrape_url("https://reddit.com/r/foo", settings=_settings())
+    assert result.source == "reddit"
+    assert result.content == "https://reddit.com/r/foo"
+    assert result.error is not None
 
 
 @pytest.mark.asyncio
@@ -206,14 +221,11 @@ async def test_scrape_url_x_routes_through_nitter():
         url="https://x.com/u/status/1", author="u",
         text="the tweet body", via="zyte:nitter.tiekoetter.com",
     )
-    exa_mock = AsyncMock()
-    with patch("bot.ingest.router.nitter.fetch_tweet", AsyncMock(return_value=fake_tweet)) as nm, \
-         patch("bot.ingest.router.exa.fetch_content", exa_mock):
+    with patch("bot.ingest.router.nitter.fetch_tweet", AsyncMock(return_value=fake_tweet)) as nm:
         result = await scrape_url(
             "https://x.com/u/status/1", settings=_settings(ZYTE_API_KEY="K"),
         )
     nm.assert_awaited_once()
-    exa_mock.assert_not_awaited()
     assert result.source == "x"
     assert result.error is None
     assert "the tweet body" in result.content
@@ -233,14 +245,6 @@ async def test_scrape_url_x_degrades_gracefully_when_nitter_fails():
     assert result.content == "https://x.com/u/status/1"
     assert result.error is not None
     assert "paste" in result.error.lower()
-
-
-@pytest.mark.asyncio
-async def test_scrape_url_reddit_without_exa_key_returns_error():
-    result = await scrape_url("https://reddit.com/r/foo", settings=_settings())
-    assert result.source == "reddit"
-    assert result.error and "EXA_API_KEY" in result.error
-    assert result.content == "https://reddit.com/r/foo"
 
 
 @pytest.mark.asyncio
