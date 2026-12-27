@@ -1,0 +1,15 @@
+# Copy to .dev.vars and fill in. .dev.vars is never committed.
+
+# From @BotFather, and your own numeric id from @userinfobot
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_OWNER_ID=
+# Any long random string: openssl rand -hex 32
+TELEGRAM_WEBHOOK_SECRET=
+
+# https://platform.claude.com
+ANTHROPIC_API_KEY=
+
+# A fine-grained token with Contents: read and write on your collection only
+GITHUB_TOKEN=
+GITHUB_REPO=you/your-collection
+GITHUB_BRANCH=main
