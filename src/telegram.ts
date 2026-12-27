@@ -39,6 +39,22 @@ async function call(env: Env, method: string, body: object): Promise<void> {
   if (!response.ok) throw new Error(`Telegram answered ${response.status} to ${method}: ${await response.text()}`);
 }
 
+export async function listenAt(env: Env, url: string): Promise<void> {
+  await call(env, "setWebhook", {
+    url,
+    secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+    allowed_updates: ["message", "callback_query"],
+    // One at a time, so words typed right after a link arrive once it is saved.
+    max_connections: 1,
+  });
+  await call(env, "setMyCommands", {
+    commands: [
+      { command: "forget", description: "reply to a link with this, or send /forget last" },
+      { command: "help", description: "how this works" },
+    ],
+  });
+}
+
 export const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 

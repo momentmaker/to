@@ -9,14 +9,14 @@ const WAVE = "https://example.com/wave";
 const NOON = Date.UTC(2026, 11, 27, 12) / 1000;
 let world: World;
 
-async function deliver(update: object, secret = "hook-secret"): Promise<number> {
+async function deliver(update: object, secret = "hook-secret", settings: object = {}): Promise<number> {
   const ctx = createExecutionContext();
   const request = new Request<unknown, IncomingRequestCfProperties>("https://to.example/telegram", {
     method: "POST",
     headers: { "x-telegram-bot-api-secret-token": secret },
     body: JSON.stringify(update),
   });
-  const response = await worker.fetch(request, env, ctx);
+  const response = await worker.fetch(request, { ...env, ...settings }, ctx);
   await waitOnExecutionContext(ctx);
   return response.status;
 }
@@ -39,6 +39,10 @@ describe("who may talk to the bot", () => {
   it("turns away a request without the webhook secret", async () => {
     expect(await deliver(message(WAVE), "wrong")).toBe(403);
     expect(world.files.size).toBe(0);
+  });
+
+  it("lets nobody in when the webhook secret was never set", async () => {
+    expect(await deliver(message(WAVE), "", { TELEGRAM_WEBHOOK_SECRET: undefined })).toBe(403);
   });
 
   it("ignores everyone but the owner", async () => {

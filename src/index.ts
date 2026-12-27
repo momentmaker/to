@@ -1,4 +1,6 @@
+import { connectPage } from "./connect.ts";
 import { addToLatest, forget, keep } from "./keep.ts";
+import { secretMatches } from "./secret.ts";
 import { escapeHtml, linkHtml, linksIn, ownWords, removeButtons, say, textOf, toast } from "./telegram.ts";
 import type { Message, Tap, Update } from "./telegram.ts";
 import { GREETING, HELP } from "./voice.ts";
@@ -6,12 +8,6 @@ import { sendPostcard, turnDown } from "./wander.ts";
 
 // Cloudflare's free plan allows 50 requests per message, and one Hacker News link can take 15.
 const MAX_LINKS = 3;
-
-async function secretMatches(given: string, expected: string): Promise<boolean> {
-  const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  const [a, b] = await Promise.all([digest(given), digest(expected)]);
-  return crypto.subtle.timingSafeEqual(a, b);
-}
 
 async function tellFailure(env: Env, error: unknown, url?: string): Promise<void> {
   console.error("failed", { url, error: error instanceof Error ? error.stack : String(error) });
@@ -69,7 +65,9 @@ async function handle(env: Env, { message, callback_query: tap }: Update): Promi
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/telegram") return new Response("orchurator is here.\n");
+    const { pathname } = new URL(request.url);
+    if (pathname === "/connect") return connectPage(request, env);
+    if (pathname !== "/telegram" || request.method !== "POST") return new Response("orchurator is here.\n");
     const secret = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
     if (!(await secretMatches(secret, env.TELEGRAM_WEBHOOK_SECRET))) return new Response(null, { status: 403 });
     const work = handle(env, await request.json<Update>());

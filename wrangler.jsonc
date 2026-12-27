@@ -6,15 +6,5 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "observability": { "enabled": true },
   "triggers": { "crons": ["0 15 * * MON,THU"] },
-  "secrets": {
-    "required": [
-      "TELEGRAM_BOT_TOKEN",
-      "TELEGRAM_OWNER_ID",
-      "TELEGRAM_WEBHOOK_SECRET",
-      "ANTHROPIC_API_KEY",
-      "GITHUB_TOKEN",
-      "GITHUB_REPO",
-      "GITHUB_BRANCH"
-    ]
-  }
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }]
 }
