@@ -1,6 +1,6 @@
 {
   "name": "to",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "A home for your taste: drop links in Telegram, let your AI agents learn from them.",
   "license": "MIT",
@@ -13,7 +13,7 @@
     "deploy": "node scripts/deploy.ts",
     "connect": "node scripts/connect.ts",
     "migrate": "node scripts/migrate.ts",
-    "typecheck": "wrangler types && tsc --noEmit",
+    "typecheck": "wrangler types --env-file .dev.vars.example && tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -27,5 +27,30 @@
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "TELEGRAM_BOT_TOKEN": {
+        "description": "Message [@BotFather](https://t.me/botfather), send `/newbot`, and copy the token. Then open your new bot and press Start."
+      },
+      "TELEGRAM_OWNER_ID": {
+        "description": "Your numeric Telegram id, from [@userinfobot](https://t.me/userinfobot). The bot ignores everyone else."
+      },
+      "TELEGRAM_WEBHOOK_SECRET": {
+        "description": "A long random password, letters and numbers only. Save it: you paste it once more at the end."
+      },
+      "ANTHROPIC_API_KEY": {
+        "description": "A Claude API key from the [Claude Console](https://platform.claude.com)."
+      },
+      "GITHUB_TOKEN": {
+        "description": "A [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=to&description=Saves+links+to+my+collection&expires_in=366&contents=write) for your collection repo only."
+      },
+      "GITHUB_REPO": {
+        "description": "Your private collection, as `owner/name`. Not the repo Cloudflare is about to create."
+      },
+      "GITHUB_BRANCH": {
+        "description": "The collection's branch, usually `main`."
+      }
+    }
   }
 }

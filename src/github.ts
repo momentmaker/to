@@ -46,6 +46,15 @@ async function branchHead(env: Env): Promise<string> {
   return data.repository.ref.target.oid;
 }
 
+export async function isPrivate(env: Env): Promise<boolean> {
+  const data = await graphql<{ repository: { isPrivate: boolean } }>(
+    env,
+    `query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { isPrivate } }`,
+    repository(env),
+  );
+  return data.repository.isPrivate;
+}
+
 function readerAt(env: Env, head: string): Read {
   return async (path) => {
     const data = await graphql<{ repository: { object: { text: string | null; isTruncated: boolean } | null } }>(

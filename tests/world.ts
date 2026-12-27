@@ -46,6 +46,8 @@ export interface World {
   /** The next commit lands, but GitHub answers with an error. */
   failAfterCommit?: boolean;
   telegramDown?: boolean;
+  readOnly?: boolean;
+  isPublic?: boolean;
 }
 
 const fromBase64 = (contents: string) => new TextDecoder().decode(Uint8Array.from(atob(contents), (c) => c.charCodeAt(0)));
@@ -74,6 +76,7 @@ export function createWorld(files: Record<string, string> = {}): World {
         world.beforeCommit?.();
         world.beforeCommit = undefined;
         const { expectedHeadOid, fileChanges, message } = variables.input;
+        if (world.readOnly) return HttpResponse.json({ data: null, errors: [{ type: "FORBIDDEN", message: "Resource not accessible by personal access token" }] });
         if (expectedHeadOid !== head()) return HttpResponse.json({ data: null, errors: [{ type: "STALE_DATA", message: "branch moved" }] });
         for (const { path, contents } of fileChanges.additions) world.files.set(path, fromBase64(contents));
         for (const { path } of fileChanges.deletions) world.files.delete(path);
@@ -88,8 +91,13 @@ export function createWorld(files: Record<string, string> = {}): World {
         const text = world.files.get(variables.expression.split(":").slice(1).join(":"));
         return HttpResponse.json({ data: { repository: { object: text === undefined ? null : { text, isTruncated: false } } } });
       }
-      return HttpResponse.json({ data: { repository: { ref: { target: { oid: head() } } } } });
+      return HttpResponse.json({ data: { repository: { isPrivate: !world.isPublic, ref: { target: { oid: head() } } } } });
     }),
+    http.get("https://api.anthropic.com/v1/models/:id", ({ request, params }) =>
+      request.headers.get("authorization") === "Bearer claude-key"
+        ? HttpResponse.json({ type: "model", id: params.id, display_name: "Claude", created_at: "2026-12-01T00:00:00Z" })
+        : HttpResponse.json({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }, { status: 401 }),
+    ),
     http.post("https://api.anthropic.com/v1/messages", async ({ request }) => {
       const asked = (await request.json()) as Asked;
       world.asked.push(asked);

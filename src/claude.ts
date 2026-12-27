@@ -11,6 +11,10 @@ const PAGE_EXCERPT = 20_000;
 type Params = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
 type Question = Pick<Params, "system" | "tools" | "output_config"> & { prompt: string };
 
+export async function checkKey(env: Env): Promise<void> {
+  await new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }).models.retrieve(MODEL);
+}
+
 async function ask(env: Env, { prompt, ...question }: Question, options?: Anthropic.RequestOptions): Promise<string> {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];

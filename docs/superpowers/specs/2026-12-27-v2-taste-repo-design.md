@@ -1,7 +1,7 @@
 # v2: a home for the owner's taste
 
 **Date:** 2026-12-27
-**Status:** Built and reviewed on the `v2` branch. Not yet deployed
+**Status:** Done. Released as v2.0.0 on 2026-12-27. Setup was made easier in v2.1.0
 
 ## North star
 
@@ -46,6 +46,7 @@ Eight months of real use, measured from the collection:
 - `src/claude.ts`: guess and wander
 - `src/wander.ts`: postcards
 - `src/telegram.ts`: messages in and out
+- `src/connect.ts`: the `/connect` page, which checks settings and points Telegram here
 - `collection/taste.md`: the starter page, with how to check, use and update it
 - `scripts/migrate.ts`: one-time move of v1 links into the v2 layout
 

@@ -60,39 +60,53 @@ It counts more than anything an AI works out for itself, and it steers `taste.md
 
 ## Set it up
 
-You need Node 24 or later, a [Cloudflare](https://dash.cloudflare.com/sign-up) account, and a [Claude API key](https://platform.claude.com). Moving from v1? Follow [Upgrading to v2](docs/upgrading-to-v2.md) instead.
+Three ways, same result. Moving from v1? The first way handles that too, or follow [Upgrading to v2](docs/upgrading-to-v2.md).
 
-1. **Make the bot.** Message [@BotFather](https://t.me/botfather), send `/newbot`, and copy the token. Get your numeric id from [@userinfobot](https://t.me/userinfobot). Open a chat with your new bot and press Start.
-2. **Make the collection.** Create a **private** GitHub repo with a README. Then create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for that repo only, with *Contents: read and write*.
-3. **Fill in the settings.**
-   ```
-   git clone https://github.com/momentmaker/to && cd to
-   npm install
-   cp .dev.vars.example .dev.vars
-   ```
-4. **Deploy, then connect Telegram** to the address the first command prints.
-   ```
-   npx wrangler login
-   npm run deploy
-   npm run connect -- https://to.<your-subdomain>.workers.dev
-   ```
-5. **Send it a link.**
+### Ask your agent
 
-Postcards start once you have five links.
+Paste this into Claude Code or any coding agent:
 
-Set a monthly spending limit in the Claude Console. Each link costs one Claude call, and each wander costs a few more plus web searches. Change the days in `wrangler.jsonc`, or the model in `src/claude.ts`. The default, Claude Opus 5.6, requires 30-day data retention on your Claude account.
+> Set up `to` for me by following https://github.com/momentmaker/to/blob/main/docs/agent-setup.md
 
-Cloudflare's free plan allows 10 ms of computing per request, which very large pages can exceed. If links go missing without a reply, check the Worker's logs or move to the paid plan.
+It does the typing. You create the accounts and put your keys in a file it is told never to read.
+
+### In your browser
+
+1. **Make the bot.** Message [@BotFather](https://t.me/botfather), send `/newbot`, and copy the token. Open your new bot and press Start. Get your numeric id from [@userinfobot](https://t.me/userinfobot).
+2. **Make the collection.** Create a [private repo](https://github.com/new?name=taste&visibility=private) and tick *Add a README*. Then create a [token](https://github.com/settings/personal-access-tokens/new?name=to&description=Saves+links+to+my+collection&expires_in=366&contents=write), choosing *Only select repositories* and that repo.
+3. **Get a [Claude API key](https://platform.claude.com),** and set a monthly spending limit while you're there.
+4. **Deploy.** The page asks for each setting. Make up a long `TELEGRAM_WEBHOOK_SECRET` from letters and numbers, and keep it for the next step.
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/momentmaker/to)
+5. **Connect.** Open your Worker's address with `/connect` at the end, like `https://to.you.workers.dev/connect`, and paste the secret. It checks everything and tells you if a setting is wrong.
+6. **Send your bot a link.**
+
+Cloudflare puts a copy of this repo in your GitHub account and redeploys whenever the copy changes.
+
+### From a terminal
+
+Do steps 1 to 3 above. Then, with Node 24.2 or later:
+
+```
+git clone https://github.com/momentmaker/to && cd to
+npm install
+cp .dev.vars.example .dev.vars        # fill this in
+npx wrangler login
+npm run deploy
+npm run connect -- https://to.<your-subdomain>.workers.dev
+```
+
+### Good to know
+
+- Postcards start once you have five links.
+- Each link costs one Claude call. Each wander costs a few more, plus web searches.
+- The model is Claude Opus 5.6, which requires 30-day data retention on your Claude account. Change it in `src/claude.ts`, and the postcard days in `wrangler.jsonc`.
+- GitHub tokens expire. If saving starts to fail after a long time, make a new one.
+- Cloudflare's free plan allows 10 ms of computing per request, which very large pages can exceed. If links go missing without a reply, check the Worker's logs or move to the paid plan.
 
 ## Use your taste
 
-There is nothing to install. Clone your collection next to your projects and add the starter page once:
-
-```
-cp collection/taste.md ~/path/to/your-collection/
-```
-
-Then, in any project, point your agent at it:
+There is nothing to install. Connecting the bot adds a starter `taste.md` to your collection. Clone the collection next to your projects, then point your agent at it from any of them:
 
 > Read ~/path/to/your-collection/taste.md and use my taste for this page.
 

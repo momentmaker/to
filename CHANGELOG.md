@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.0
+
+### New
+
+- Set it up from your browser: a Deploy to Cloudflare button, then a `/connect` page on your Worker. No terminal needed.
+- Set it up with your coding agent: point it at `docs/agent-setup.md`.
+- Connecting checks your GitHub, Claude and Telegram settings first, and says which one is wrong.
+- Connecting adds a starter `taste.md` to a collection that has none.
+
+### Better
+
+- `npm run deploy` names any setting you haven't filled in.
+- The upgrade guide works from a terminal inside the old container, which is all some hosts offer.
+
 ## 2.0.0
 
 `to` is now one thing: a home for your taste that your AI agents can read.
