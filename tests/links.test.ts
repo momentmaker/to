@@ -82,7 +82,11 @@ describe("cleaning URLs", () => {
     expect(cleanUrl("example.com/a")).toBe("https://example.com/a");
   });
 
-  it("refuses anything that is not a web page", () => {
-    expect(() => cleanUrl("ftp://example.com")).toThrow();
+  it("accepts a bare domain with a port", () => {
+    expect(cleanUrl("example.com:8080/a")).toBe("https://example.com:8080/a");
+  });
+
+  it.each(["ftp://example.com", "mailto:me@example.com"])("refuses %s", (url) => {
+    expect(() => cleanUrl(url)).toThrow();
   });
 });

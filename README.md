@@ -37,7 +37,7 @@ If the bot can't read a page, it says so and makes no guess. X, Reddit and pages
 
 | Send | What happens |
 |---|---|
-| a link | It is kept |
+| a link, or up to three at once | It is kept |
 | words within an hour of a link | They are added to that link |
 | a reply to any link | Your words are added to it |
 | `/forget last`, or `/forget` as a reply | The link is removed. It stays in the repo's git history |

@@ -2,7 +2,7 @@ import { createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index.ts";
-import { createWorld, serveArticle, servePage } from "./world.ts";
+import { createWorld, serveArticle, serveHackerNews, servePage } from "./world.ts";
 import type { World } from "./world.ts";
 
 const FIND = "https://example.org/tide-clock";
@@ -40,13 +40,32 @@ describe("postcards", () => {
 
   it.each([
     ["is already kept", () => (find = { ...find, url: "https://example.com/1" })],
-    ["was turned down before", () => world.files.set("nah.md", `- [Tide](${FIND})\n`)],
+    ["was turned down before", () => world.files.set("nah.md", `- [Tide](<${FIND}>)\n`)],
     ["cannot be read", () => servePage(FIND, "", { status: 404 })],
+    ["leads to an article already kept", () => {
+      serveHackerNews({ 1: { title: "Map", url: "https://example.com/1" } });
+      serveArticle("https://example.com/1", "Map 1");
+      find = { ...find, url: "https://news.ycombinator.com/item?id=1" };
+    }],
     ["names no real save", () => (find = { ...find, because: ["links/invented.md"] })],
   ])("are not sent when the find %s", async (_reason, arrange) => {
     arrange();
     await runSchedule();
     expect(postcards()).toEqual([]);
+  });
+
+  it("get a second try when the first find has no usable address", async () => {
+    const good = JSON.stringify(find);
+    let tries = 0;
+    world.claude = ({ tools }) => (!tools ? taste : tries++ ? good : JSON.stringify({ ...find, url: "" }));
+    await runSchedule();
+    expect(postcards()).toHaveLength(1);
+  });
+
+  it("are not blocked by a longer address that was turned down", async () => {
+    world.files.set("nah.md", `- [Old](<${FIND}/old>) dull\n`);
+    await runSchedule();
+    expect(postcards()).toHaveLength(1);
   });
 
   it("wait until there are enough links to wander from", async () => {
@@ -72,7 +91,14 @@ describe("taste.md", () => {
 
   it("is rewritten after the owner turns something down", async () => {
     await runSchedule();
-    world.files.set("nah.md", "- [Clock](https://example.net/clock)\n");
+    world.files.set("nah.md", "- [Clock](<https://example.net/clock>)\n");
+    await runSchedule();
+    expect(written()).toBe(2);
+  });
+
+  it("is rewritten after the owner adds a why to an old link", async () => {
+    await runSchedule();
+    world.files.set("index.md", INDEX.replace("why: drawn by hand", "why: the ink bleeds"));
     await runSchedule();
     expect(written()).toBe(2);
   });

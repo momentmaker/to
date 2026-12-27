@@ -17,6 +17,7 @@ export interface Entry {
 }
 
 const FIELDS = ["url", "title", "saved", "discussion", "archive", "why", "guess"] as const;
+const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
 const TRACKING = /^(utm_.+|fbclid|gclid|igshid|mc_cid|mc_eid)$/;
 const ENTRY = /^- \[(.*)\]\((links\/[^)]+)\) <([^>]+)>(?: (why|guess): (.*))?$/;
 const INDEX_HEADER = "# Links\n\nOldest first. `why` is the owner's own words. `guess` is only an AI's guess.\n\n";
@@ -26,7 +27,7 @@ const quoted = (value: string) => JSON.stringify(value.toWellFormed()).replaceAl
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
 export function cleanUrl(raw: string): string {
-  const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
+  const url = new URL(SCHEME.test(raw) ? raw : `https://${raw}`);
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("only web links can be kept");
   for (const name of [...url.searchParams.keys()]) {
     if (TRACKING.test(name)) url.searchParams.delete(name);

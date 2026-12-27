@@ -1,7 +1,7 @@
 # v2: a home for the owner's taste
 
 **Date:** 2026-12-27
-**Status:** Building on the `v2` branch
+**Status:** Built and reviewed on the `v2` branch. Not yet deployed
 
 ## North star
 

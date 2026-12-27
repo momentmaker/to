@@ -21,6 +21,35 @@ describe("reading an article", () => {
     expect(page.text).not.toMatch(/Home About|track\(\)|Cookie settings/);
   });
 
+  it("reads handmade pages that leave out the head and body tags", async () => {
+    servePage(URL_A, `<!doctype html><title>My map</title><p>${PARAGRAPH.repeat(3)}`);
+    const page = await readPage(URL_A);
+    expect(page.title).toBe("My map");
+    expect(page.text).toContain("carved from cherry wood");
+    expect(page.text).not.toContain("My map");
+  });
+
+  it("reads past self-closing icons and forms wrapped around the page", async () => {
+    servePage(URL_A, `<html><head><title>Wave</title></head><body><form><svg class="i" /><svg><title>icon</title><style/></svg><p>${PARAGRAPH.repeat(3)}</p></form></body></html>`);
+    const page = await readPage(URL_A);
+    expect(page.title).toBe("Wave");
+    expect(page.text).toContain("carved from cherry wood");
+  });
+
+  it("reads pages that name their encoding only in the HTML", async () => {
+    const hiragana = new Uint8Array([0x82, 0xa0]);
+    const parts = ['<html><head><meta charset="shift_jis"><title>', hiragana, `</title></head><body><p>${PARAGRAPH.repeat(3)}</p></body></html>`];
+    const html = await new Blob(parts).arrayBuffer();
+    network.use(http.get(URL_A, () => new HttpResponse(html, { headers: { "content-type": "text/html" } })));
+    expect((await readPage(URL_A)).title).toBe("あ");
+  });
+
+  it("drops characters that would make GitHub treat the file as binary", async () => {
+    servePage(URL_A, `<html><head><title>Wa&#0;ve</title></head><body><p>\u0000${PARAGRAPH.repeat(3)}</p></body></html>`);
+    const page = await readPage(URL_A);
+    expect(page.title + page.text).not.toContain("\u0000");
+  });
+
   it("uses the description when a page has little else", async () => {
     const description = "A map of every castle in the world, drawn by hand and free to explore.";
     servePage(URL_A, `<html><head><title>Castles</title><meta name="description" content="${description}"></head><body><div id="app"></div></body></html>`);

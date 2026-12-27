@@ -56,12 +56,12 @@ export function say(env: Env, html: string, buttons?: Record<string, string>): P
   });
 }
 
-export async function closeButtons(env: Env, queryId: string, message: Message, toast: string): Promise<void> {
-  const results = await Promise.allSettled([
-    call(env, "answerCallbackQuery", { callback_query_id: queryId, text: toast }),
-    call(env, "editMessageReplyMarkup", { chat_id: message.chat.id, message_id: message.message_id }),
-  ]);
-  for (const result of results) if (result.status === "rejected") console.warn("buttons not closed", String(result.reason));
+export async function toast(env: Env, tap: Tap, text: string): Promise<void> {
+  await call(env, "answerCallbackQuery", { callback_query_id: tap.id, text }).catch((error) => console.warn("no toast", String(error)));
+}
+
+export async function removeButtons(env: Env, { chat, message_id }: Message): Promise<void> {
+  await call(env, "editMessageReplyMarkup", { chat_id: chat.id, message_id }).catch((error) => console.warn("buttons stayed", String(error)));
 }
 
 export const textOf = (message: Message) => message.text ?? message.caption ?? "";
@@ -70,7 +70,7 @@ const entitiesOf = (message: Message) => message.entities ?? message.caption_ent
 export function linksIn(message: Message): string[] {
   const text = textOf(message);
   return entitiesOf(message).flatMap(({ type, offset, length, url }) => {
-    if (type === "text_link" && url) return [url];
+    if (type === "text_link") return url && /^https?:/i.test(url) ? [url] : [];
     return type === "url" ? [text.slice(offset, offset + length)] : [];
   });
 }

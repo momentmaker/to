@@ -1,5 +1,7 @@
+import { readSettings } from "./settings.ts";
+
 const [workerUrl] = process.argv.slice(2);
-const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret } = process.env;
+const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret } = readSettings();
 if (!workerUrl?.startsWith("https://")) throw new Error("usage: npm run connect -- https://to.<your-subdomain>.workers.dev");
 if (!token || !secret) throw new Error("fill in .dev.vars first");
 

@@ -17,12 +17,13 @@ interface HackerNewsItem {
 const HACKER_NEWS = "https://hacker-news.firebaseio.com/v0/item";
 const TIMEOUT_MS = 10_000;
 const MAX_HTML_BYTES = 2_000_000;
+const CHARSET_BYTES = 2048;
 const MAX_TEXT = 100_000;
 const MAX_COMMENTS = 5;
 const MIN_BODY = 200;
 const MIN_DESCRIPTION = 40;
 
-const CLUTTER = "script, style, noscript, template, svg, nav, header, footer, aside, form, button";
+const CLUTTER = "script, style, noscript, template, svg, nav, header, footer, aside, button, select, textarea";
 const BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, br, div, section, blockquote, pre, tr";
 const HEADERS = {
   "user-agent": "Mozilla/5.0 (compatible; link-saver)",
@@ -42,8 +43,10 @@ function decode(text: string): string {
   });
 }
 
+const printable = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+
 function tidy(text: string): string {
-  return decode(text)
+  return printable(decode(text))
     .replace(/[^\S\n]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -62,6 +65,27 @@ function upTo(limit: number): TransformStream<Uint8Array, Uint8Array> {
   });
 }
 
+function whileInside(el: Element, enter: () => void, leave: () => void): void {
+  try {
+    el.onEndTag(leave);
+  } catch {
+    return; // Self-closing tags have no inside.
+  }
+  enter();
+}
+
+async function withCharset(response: Response): Promise<Response> {
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.body || /charset=/i.test(type)) return response;
+  const [peek, body] = response.body.tee();
+  const reader = peek.getReader();
+  const { value } = await reader.read();
+  void reader.cancel();
+  const start = new TextDecoder("latin1").decode(value?.subarray(0, CHARSET_BYTES));
+  const charset = /<meta[^>]+charset=["']?([\w-]+)/i.exec(start)?.[1];
+  return new Response(body, { headers: { "content-type": charset ? `text/html; charset=${charset}` : type } });
+}
+
 async function readHtml(response: Response): Promise<{ title: string; text: string }> {
   let heading = "";
   let ogTitle = "";
@@ -70,33 +94,29 @@ async function readHtml(response: Response): Promise<{ title: string; text: stri
   let main = "";
   let clutter = 0;
   let inMain = 0;
+  let inTitle = 0;
   const write = (text: string) => {
     if (clutter) return;
+    if (inTitle) {
+      heading += text;
+      return;
+    }
     body += text;
     if (inMain) main += text;
   };
+  const source = await withCharset(response);
 
   await new HTMLRewriter()
-    .on("head > title", { text: (chunk) => void (heading += chunk.text) })
     .on('meta[property="og:title"]', { element: (el) => void (ogTitle ||= el.getAttribute("content") ?? "") })
     .on('meta[name="description"], meta[property="og:description"]', {
       element: (el) => void (description ||= el.getAttribute("content") ?? ""),
     })
-    .on(CLUTTER, {
-      element(el) {
-        clutter++;
-        el.onEndTag(() => void clutter--);
-      },
-    })
-    .on("main, article", {
-      element(el) {
-        inMain++;
-        el.onEndTag(() => void inMain--);
-      },
-    })
+    .on(CLUTTER, { element: (el) => whileInside(el, () => clutter++, () => clutter--) })
+    .on("main, article", { element: (el) => whileInside(el, () => inMain++, () => inMain--) })
+    .on("title", { element: (el) => whileInside(el, () => inTitle++, () => inTitle--) })
     .on(BLOCKS, { element: () => write("\n") })
-    .on("body", { text: (chunk) => write(chunk.text) })
-    .transform(new Response(response.body?.pipeThrough(upTo(MAX_HTML_BYTES)), { headers: response.headers }))
+    .onDocument({ text: (chunk) => write(chunk.text) })
+    .transform(new Response(source.body?.pipeThrough(upTo(MAX_HTML_BYTES)), { headers: source.headers }))
     .body?.pipeTo(new WritableStream());
 
   const article = [tidy(main), tidy(body)].find((text) => text.length >= MIN_BODY);
@@ -122,7 +142,7 @@ async function readArticle(url: string): Promise<Page> {
       const onlySiteName = !text && new URL(url).hostname.includes(title.toLowerCase());
       return { url, title: title && !onlySiteName ? title : unread.title, text };
     }
-    if (response.ok && type.startsWith("text/")) return { ...unread, text: (await response.text()).slice(0, MAX_TEXT) };
+    if (response.ok && type.startsWith("text/")) return { ...unread, text: printable(await response.text()).slice(0, MAX_TEXT) };
     await response.body?.cancel();
   } catch (error) {
     console.warn("page not read", { url, error: String(error) });

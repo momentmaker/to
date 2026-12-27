@@ -22,10 +22,21 @@ async function readEntry(read: Read, entry: Entry): Promise<Link> {
   return parseLink(file);
 }
 
-function isPageTitle(words: string, title: string): boolean {
-  const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-  return plain(title).includes(plain(words));
+export interface Sent {
+  url: string;
+  words: string;
+  isReply: boolean;
+  now: Date;
 }
+
+/** Share buttons put the page's title, often with the site's name after a dash, next to the link. */
+function addedByShareButton(words: string, title: string): boolean {
+  const name = (text: string) => (text.split(/\s+[-–—|·:]\s+/)[0] ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  return name(words) !== "" && name(words) === name(title);
+}
+
+const ownThought = ({ words, isReply }: Sent, title: string) =>
+  isReply || !addedByShareButton(words, title) ? words.replace(/\n\s*\n/g, "\n") : "";
 
 async function guess(env: Env, page: Page, read: Read, index: string): Promise<{ guess?: string; note: string }> {
   if (!page.text) return { note: "i couldn't read the page, so no guess." };
@@ -38,12 +49,12 @@ async function guess(env: Env, page: Page, read: Read, index: string): Promise<{
   }
 }
 
-async function addThought(read: Read, index: string, entry: Entry, words: string): Promise<Edit<string>> {
+async function addThought(read: Read, index: string, entry: Entry, thought: string): Promise<Edit<string>> {
   const link = await readEntry(read, entry);
   const thoughts = link.why?.split("\n\n") ?? [];
   const result = `added to ${linkHtml(entry)}.`;
-  if (thoughts.includes(words)) return { result };
-  link.why = [...thoughts, words].join("\n\n");
+  if (thoughts.includes(thought)) return { result };
+  link.why = [...thoughts, thought].join("\n\n");
   return {
     result,
     commit: {
@@ -58,19 +69,19 @@ function alreadyKept(entry: Entry): Edit<string> {
   return { result: `already kept on ${date}. ${linkHtml(entry)}` };
 }
 
-export async function keep(env: Env, rawUrl: string, words: string, now: Date): Promise<string> {
-  const url = cleanUrl(rawUrl);
+export async function keep(env: Env, sent: Sent): Promise<string> {
+  const url = cleanUrl(sent.url);
   const read = await openRepo(env);
   const index = await readIndex(read);
-  if (findEntry(index, url)) return addOrRecall(env, url, words);
+  if (findEntry(index, url)) return addOrRecall(env, url, sent);
 
   const page = await readPage(url);
   page.url = cleanUrl(page.url);
-  if (findEntry(index, page.url)) return addOrRecall(env, page.url, words);
+  if (findEntry(index, page.url)) return addOrRecall(env, page.url, sent);
 
-  const why = words && !isPageTitle(words, page.title) ? words.replace(/\n{2,}/g, "\n") : undefined;
+  const why = ownThought(sent, page.title) || undefined;
   const guessed = why ? undefined : await guess(env, page, read, index);
-  const link: Link = { ...page, saved: now.toISOString(), why, guess: guessed?.guess };
+  const link: Link = { ...page, saved: sent.now.toISOString(), why, guess: guessed?.guess };
 
   return edit(env, async (read) => {
     const index = await readIndex(read);
@@ -84,33 +95,37 @@ export async function keep(env: Env, rawUrl: string, words: string, now: Date): 
   });
 }
 
-function addOrRecall(env: Env, url: string, words: string): Promise<string> {
+function addOrRecall(env: Env, url: string, sent: Sent): Promise<string> {
   return edit(env, async (read) => {
     const index = await readIndex(read);
     const entry = findEntry(index, url);
     if (!entry) return { result: DONT_HAVE };
-    return words && !isPageTitle(words, entry.title) ? addThought(read, index, entry, words) : alreadyKept(entry);
+    const thought = ownThought(sent, entry.title);
+    return thought ? addThought(read, index, entry, thought) : alreadyKept(entry);
   });
 }
 
-export function addToLatest(env: Env, words: string, now: Date): Promise<string> {
+export function addToLatest(env: Env, sent: Omit<Sent, "url">): Promise<string> {
   return edit(env, async (read) => {
     const index = await readIndex(read);
     const entry = entries(index).at(-1);
     if (!entry) return { result: HELP };
     const { saved } = await readEntry(read, entry);
-    const sameBreath = now.getTime() - Date.parse(saved) <= SAME_BREATH_MS;
-    return sameBreath ? addThought(read, index, entry, words) : { result: HELP };
+    const sameBreath = sent.now.getTime() - Date.parse(saved) <= SAME_BREATH_MS;
+    return sameBreath ? addThought(read, index, entry, ownThought({ ...sent, url: entry.url }, "")) : { result: HELP };
   });
 }
 
-export function forget(env: Env, which: { url: string } | "last"): Promise<string> {
+export async function forget(env: Env, which: { url: string } | "last"): Promise<string> {
+  const now = await readIndex(await openRepo(env));
+  const entry = which === "last" ? entries(now).at(-1) : findEntry(now, cleanUrl(which.url));
+  if (!entry) return DONT_HAVE;
+  const result = `forgotten: ${escapeHtml(entry.title)}`;
   return edit(env, async (read) => {
     const index = await readIndex(read);
-    const entry = which === "last" ? entries(index).at(-1) : findEntry(index, cleanUrl(which.url));
-    if (!entry) return { result: DONT_HAVE };
+    if (!findEntry(index, entry.url)) return { result };
     return {
-      result: `forgotten: ${escapeHtml(entry.title)}`,
+      result,
       commit: { message: "forget a link", write: { [INDEX]: removeEntry(index, entry.path) }, remove: [entry.path] },
     };
   });

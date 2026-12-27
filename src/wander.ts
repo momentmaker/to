@@ -12,7 +12,12 @@ const MIN_LINKS = 5;
 const SEEDS = 3;
 const TRIES = 2;
 
-const turnedDownCount = (nah: string | null) => nah?.split("\n").filter((line) => line.startsWith("- ")).length ?? 0;
+const isTurnedDown = (nah: string | null, url: string) => nah?.includes(`<${url}>`) ?? false;
+
+async function fingerprint(...parts: (string | null)[]): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
+  return Buffer.from(digest).toString("hex").slice(0, 12);
+}
 
 function someOf<T>(items: T[], count: number): T[] {
   const pool = [...items];
@@ -25,10 +30,11 @@ export async function refreshTaste(env: Env): Promise<void> {
   const saves = entries(index ?? "");
   if (saves.length < MIN_LINKS) return;
 
-  const stamp = `_Written from ${saves.length} links and ${turnedDownCount(nah)} finds turned down._`;
+  const evidence = pastSaves(index ?? "");
+  const stamp = `<!-- written from ${await fingerprint(evidence, nah)} -->`;
   if (current?.trimEnd().endsWith(stamp)) return;
 
-  const taste = await describeTaste(env, pastSaves(index ?? ""), nah);
+  const taste = await describeTaste(env, evidence, nah);
   const known = new Set(saves.map(({ path }) => path));
   const cited = [...taste.matchAll(/\]\((links\/[^)]+)\)/g)].map(([, path]) => path!);
   const invented = cited.filter((path) => !known.has(path));
@@ -41,11 +47,11 @@ export async function refreshTaste(env: Env): Promise<void> {
 }
 
 async function postcardFrom(find: Find, index: string, nah: string | null): Promise<string | undefined> {
-  const url = cleanUrl(find.url);
   const because = entries(index).filter(({ path }) => find.because.includes(path));
-  if (!because.length || findEntry(index, url) || nah?.includes(url)) return undefined;
-  const page = await readPage(url);
-  if (!page.text) return undefined;
+  if (!because.length || !URL.canParse(find.url)) return undefined;
+  const page = await readPage(cleanUrl(find.url));
+  const url = cleanUrl(page.url);
+  if (!page.text || findEntry(index, url) || isTurnedDown(nah, url)) return undefined;
   return `${linkHtml({ url, title: page.title })}\n${escapeHtml(find.line)}\n\nbecause you saved ${because.map(linkHtml).join(" and ")}`;
 }
 
@@ -68,8 +74,8 @@ export function turnDown(env: Env, url: string, postcard: string, now: Date): Pr
   const [title = "", line = ""] = postcard.split("\n");
   return edit(env, async (read) => {
     const nah = await read(NAH);
-    if (nah?.includes(url)) return { result: undefined };
-    const entry = `- ${now.toISOString().slice(0, 10)} [${title.replaceAll("[", "(").replaceAll("]", ")")}](${url}) ${line}\n`;
+    if (isTurnedDown(nah, url)) return { result: undefined };
+    const entry = `- ${now.toISOString().slice(0, 10)} [${title.replaceAll("[", "(").replaceAll("]", ")")}](<${url}>) ${line}\n`;
     return { result: undefined, commit: { message: `nah: ${title}`, write: { [NAH]: (nah ?? NAH_HEADER) + entry } } };
   });
 }

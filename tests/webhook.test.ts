@@ -66,9 +66,17 @@ describe("sending a link", () => {
     expect(world.asked).toEqual([]);
   });
 
-  it("does not mistake a page title added by a share button for the owner's words", async () => {
-    await deliver(message(`The Great Wave ${WAVE}`));
-    expect(onlyLink()).not.toContain("why =");
+  it.each(["The Great Wave", "The Great Wave - Example Museum"])(
+    "does not mistake a title added by a share button for the owner's words: %s",
+    async (shared) => {
+      await deliver(message(`${shared} ${WAVE}`));
+      expect(onlyLink()).not.toContain("why =");
+    },
+  );
+
+  it.each(["wave", "🔥"])("keeps even one word from the owner: %s", async (word) => {
+    await deliver(message(`${word} ${WAVE}`));
+    expect(onlyLink()).toContain(`why = "${word}"`);
   });
 
   it("does not mistake forwarded text for the owner's words", async () => {
@@ -82,9 +90,28 @@ describe("sending a link", () => {
     expect(linkFiles(world)).toHaveLength(2);
   });
 
-  it("reports each link in a batch even when a later one fails", async () => {
-    await deliver(message(`${WAVE} https://not a link`, { entities: [{ type: "url", offset: 0, length: WAVE.length }, { type: "text_link", offset: 0, length: 1, url: "tg://user?id=1" }] }));
-    expect(world.sent.map(({ text }) => text)).toEqual([expect.stringContaining("kept."), expect.stringContaining("that didn't work")]);
+  it("keeps the other links in a message when one fails", async () => {
+    const entities = [
+      { type: "url", offset: 0, length: "ftp://example.com/x".length },
+      { type: "url", offset: 20, length: WAVE.length },
+    ];
+    await deliver(message(`ftp://example.com/x ${WAVE}`, { entities }));
+    expect(world.sent.map(({ text }) => text)).toEqual([expect.stringContaining("that didn't work"), expect.stringContaining("kept.")]);
+  });
+
+  it("skips links that do not lead to a web page", async () => {
+    const entities = [{ type: "text_link", offset: 0, length: 2, url: "tg://user?id=1" }, { type: "url", offset: 3, length: WAVE.length }];
+    await deliver(message(`me ${WAVE}`, { entities }));
+    expect(world.sent).toHaveLength(1);
+    expect(linkFiles(world)).toHaveLength(1);
+  });
+
+  it("keeps three links from one message and says when there were more", async () => {
+    const urls = [1, 2, 3, 4].map((n) => `https://example.com/${n}`);
+    urls.forEach((url, n) => serveArticle(url, `Page ${n}`));
+    await deliver(message(urls.join(" ")));
+    expect(linkFiles(world)).toHaveLength(3);
+    expect(lastReply()).toContain("send the rest");
   });
 
   it("makes no guess about a page it could not read", async () => {
@@ -154,10 +181,21 @@ describe("adding a thought later", () => {
   });
 
   it("does not repeat a thought Telegram delivers twice", async () => {
-    const reply = message("the claws of the foam", { reply_to_message: botMessage });
+    const reply = message("the claws\n\nof the foam", { reply_to_message: botMessage });
     await deliver(reply);
     await deliver(reply);
     expect(onlyLink().match(/claws/g)).toHaveLength(1);
+  });
+
+  it("takes a reply at its word even when it repeats the title", async () => {
+    await deliver(message("The Great Wave", { reply_to_message: botMessage }));
+    expect(onlyLink()).toContain('why = "The Great Wave"');
+  });
+
+  it("does not pin a reply about something else on the latest link", async () => {
+    const other = { message_id: 3, date: NOON, chat: { id: 42, type: "private" }, text: "a message with no link" };
+    await deliver(message("love the icons", { reply_to_message: other }));
+    expect(onlyLink()).not.toContain("love the icons");
   });
 
   it("takes plain words within the hour as about the latest link", async () => {
@@ -186,6 +224,19 @@ describe("forgetting", () => {
     expect(linkFiles(world)).toEqual([]);
   });
 
+  it("removes one link even when GitHub reports a failure after doing it", async () => {
+    serveArticle("https://example.com/fuji", "Fuji");
+    await deliver(message("https://example.com/fuji"));
+    world.failAfterCommit = true;
+    await deliver(message("/forget last"));
+    expect(linkFiles(world)).toEqual(["links/2026-12-27-the-great-wave.md"]);
+  });
+
+  it("does not ask Telegram to send /forget again when the reply cannot be sent", async () => {
+    world.telegramDown = true;
+    expect(await deliver(message("/forget last"))).toBe(200);
+  });
+
   it("removes nothing when it is not clear which link is meant", async () => {
     await deliver(message("/forget"));
     expect(linkFiles(world)).toHaveLength(1);
@@ -210,6 +261,20 @@ describe("answering a postcard", () => {
     expect(world.files.get("nah.md")).toContain(WAVE);
   });
 
+  it("leaves the buttons in place when the answer could not be saved", async () => {
+    world.beforeCommit = () => {
+      throw new Error("GitHub is down");
+    };
+    await deliver(tap("nah"));
+    expect(world.sent.map(({ method }) => method)).not.toContain("editMessageReplyMarkup");
+  });
+
+  it("tells a turned-down page from a longer address", async () => {
+    world.files.set("nah.md", `- [Old](<${WAVE}/old>) dull\n`);
+    await deliver(tap("nah"));
+    expect(world.files.get("nah.md")).toContain(`<${WAVE}>`);
+  });
+
   it("ignores taps from anyone else", async () => {
     await deliver({ callback_query: { ...tap("keep").callback_query, from: { id: 7 } } });
     expect(world.files.size).toBe(0);
@@ -227,5 +292,6 @@ it("tells the owner when a save fails", async () => {
   };
   expect(await deliver(message(WAVE))).toBe(200);
   expect(lastReply()).toContain("that didn't work");
+  expect(lastReply()).toContain(WAVE);
   expect(lastReply()).not.toContain("github-token");
 });

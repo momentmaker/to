@@ -43,6 +43,9 @@ export interface World {
   claude: (request: Asked) => string;
   /** Runs once, just before the next commit lands, to stand for someone else pushing first. */
   beforeCommit?: () => void;
+  /** The next commit lands, but GitHub answers with an error. */
+  failAfterCommit?: boolean;
+  telegramDown?: boolean;
 }
 
 const fromBase64 = (contents: string) => new TextDecoder().decode(Uint8Array.from(atob(contents), (c) => c.charCodeAt(0)));
@@ -60,6 +63,7 @@ export function createWorld(files: Record<string, string> = {}): World {
   network.use(
     http.post("https://api.telegram.org/bot-token/:method", () => HttpResponse.json({ ok: false }, { status: 404 })),
     http.post("https://api.telegram.org/botbot-token/:method", async ({ request, params }) => {
+      if (world.telegramDown) return HttpResponse.json({ ok: false }, { status: 502 });
       world.sent.push({ method: String(params.method), ...((await request.json()) as object) });
       return HttpResponse.json({ ok: true, result: {} });
     }),
@@ -74,6 +78,10 @@ export function createWorld(files: Record<string, string> = {}): World {
         for (const { path, contents } of fileChanges.additions) world.files.set(path, fromBase64(contents));
         for (const { path } of fileChanges.deletions) world.files.delete(path);
         world.commits.push(message.headline);
+        if (world.failAfterCommit) {
+          world.failAfterCommit = false;
+          return new HttpResponse(null, { status: 502 });
+        }
         return HttpResponse.json({ data: { createCommitOnBranch: { commit: { oid: head() } } } });
       }
       if (variables.expression) {
