@@ -73,7 +73,7 @@ npm run connect -- https://to.<your-subdomain>.workers.dev
 
 Send a link. You should get a guess back within half a minute.
 
-## 7. Try a postcard and write your first taste.md
+## 7. Try a postcard
 
 In one terminal, run `npm run dev`. In another:
 
@@ -81,11 +81,15 @@ In one terminal, run `npm run dev`. In another:
 curl http://localhost:8787/__scheduled
 ```
 
-This takes a few minutes. `taste.md` appears in your collection and a postcard arrives in Telegram.
+A postcard arrives in Telegram within a few minutes.
 
-## 8. Give it to your agents
+## 8. Add your taste page
 
-Follow [Give it to your agents](../README.md#give-it-to-your-agents) in the README.
+```
+cp collection/taste.md ~/path/to/your-collection/
+```
+
+Ask any agent to read that file and bring it up to date. See [Use your taste](../README.md#use-your-taste).
 
 ## 9. Clean up
 

@@ -2,7 +2,7 @@ import { addToLatest, forget, keep } from "./keep.ts";
 import { escapeHtml, linkHtml, linksIn, ownWords, removeButtons, say, textOf, toast } from "./telegram.ts";
 import type { Message, Tap, Update } from "./telegram.ts";
 import { GREETING, HELP } from "./voice.ts";
-import { refreshTaste, sendPostcard, turnDown } from "./wander.ts";
+import { sendPostcard, turnDown } from "./wander.ts";
 
 // Cloudflare's free plan allows 50 requests per message, and one Hacker News link can take 15.
 const MAX_LINKS = 3;
@@ -79,7 +79,6 @@ export default {
   },
 
   async scheduled(_controller, env): Promise<void> {
-    await attempt(env, () => refreshTaste(env));
     await attempt(env, () => sendPostcard(env));
   },
 } satisfies ExportedHandler<Env>;

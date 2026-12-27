@@ -118,27 +118,3 @@ ${DATA_ONLY}`,
     },
   }).then((reply) => JSON.parse(reply) as Find);
 }
-
-export function describeTaste(env: Env, { me, saves, nah }: Notebook): Promise<string> {
-  return ask(env, {
-    system: `You write taste.md: one page that tells an AI agent what this person loves, so it can make things they would love. The agent will read it at the start of unrelated projects.
-
-Use these headings:
-## What they are drawn to
-## How they like things made
-## What they turn away from
-## Projects they save for
-
-- What they say about themselves, under "me", comes first and is true even when few saves show it. Look for the saves that bring it to life.
-- Leave out any project or interest they say they are done with, except for one line under "What they turn away from" saying it is over.
-- For everything else, write what the pattern across many saves shows, not a list of topics. A pattern needs at least two saves; leave out anything with less.
-- Their own words after "why:" are the strongest evidence among saves. Quote them where they are telling.
-- End every bullet with its evidence as links copied exactly from the list, like [Title](links/file.md). When the evidence is only what they said, end it with (their own words).
-- Under "What they turn away from", use only things they turned down, criticized or said they are done with. If there is nothing, say so.
-- Plain sentences an agent can act on. At most 500 words. Start with the first heading.
-
-${DATA_ONLY}`,
-    prompt: [section("me", me), section("saves", saves), section("turned_down", nah)].join("\n\n"),
-    output_config: { effort: "high" },
-  });
-}

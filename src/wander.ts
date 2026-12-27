@@ -1,5 +1,5 @@
-import { describeTaste, wanderFrom } from "./claude.ts";
-import type { Find, Notebook } from "./claude.ts";
+import { wanderFrom } from "./claude.ts";
+import type { Find } from "./claude.ts";
 import { edit, openRepo } from "./github.ts";
 import { INDEX, TASTE } from "./keep.ts";
 import { cleanUrl, entries, findEntry, pastSaves } from "./links.ts";
@@ -15,36 +15,9 @@ const TRIES = 2;
 
 const isTurnedDown = (nah: string | null, url: string) => nah?.includes(`<${url}>`) ?? false;
 
-async function fingerprint(notebook: Notebook): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(notebook)));
-  return Buffer.from(digest).toString("hex").slice(0, 12);
-}
-
 function someOf<T>(items: T[], count: number): T[] {
   const pool = [...items];
   return Array.from({ length: Math.min(count, pool.length) }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!);
-}
-
-export async function refreshTaste(env: Env): Promise<void> {
-  const read = await openRepo(env);
-  const [index, me, nah, current] = await Promise.all([read(INDEX), read(ME), read(NAH), read(TASTE)]);
-  const saves = entries(index ?? "");
-  if (saves.length < MIN_LINKS) return;
-
-  const notebook = { me, saves: pastSaves(index ?? ""), nah };
-  const stamp = `<!-- written from ${await fingerprint(notebook)} -->`;
-  if (current?.trimEnd().endsWith(stamp)) return;
-
-  const taste = await describeTaste(env, notebook);
-  const known = new Set(saves.map(({ path }) => path));
-  const cited = [...taste.matchAll(/\]\((links\/[^)]+)\)/g)].map(([, path]) => path!);
-  const invented = cited.filter((path) => !known.has(path));
-  if (!cited.length || invented.length) throw new Error(`taste.md cited saves that do not exist: ${invented.join(", ") || "none given"}`);
-
-  await edit(env, async () => ({
-    result: undefined,
-    commit: { message: TASTE, write: { [TASTE]: `# Taste\n\n${taste}\n\n${stamp}\n` } },
-  }));
 }
 
 async function postcardFrom(find: Find, index: string, nah: string | null): Promise<string | undefined> {

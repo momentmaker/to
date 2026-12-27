@@ -25,7 +25,7 @@ That is the whole job. No tags, no folders, no questions.
 | File | What it holds |
 |---|---|
 | `me.md` | Optional. What you love and what you're done with, in your own words. You write it, and the AI never changes it |
-| `taste.md` | One page on what you love, how you like things made, and what you turn away from. Rewritten when your collection changes |
+| `taste.md` | One page on what you love, how you like things made, and what you turn away from. Your agents write it and keep it current |
 | `index.md` | Every link on one line, with your why or the bot's guess |
 | `links/` | One file per link, with the text of the page |
 | `nah.md` | Finds you turned down |
@@ -47,7 +47,7 @@ If the bot can't read a page, it says so and makes no guess. X, Reddit and pages
 - my old side project
 ```
 
-It counts more than anything the AI works out for itself, and it steers `taste.md` and the postcards.
+It counts more than anything an AI works out for itself, and it steers `taste.md` and the postcards.
 
 ## Commands
 
@@ -78,22 +78,25 @@ You need Node 24 or later, a [Cloudflare](https://dash.cloudflare.com/sign-up) a
    ```
 5. **Send it a link.**
 
-Postcards and `taste.md` start once you have five links.
+Postcards start once you have five links.
 
 Set a monthly spending limit in the Claude Console. Each link costs one Claude call, and each wander costs a few more plus web searches. Change the days in `wrangler.jsonc`, or the model in `src/claude.ts`. The default, Claude Opus 5.6, requires 30-day data retention on your Claude account.
 
 Cloudflare's free plan allows 10 ms of computing per request, which very large pages can exceed. If links go missing without a reply, check the Worker's logs or move to the paid plan.
 
-## Give it to your agents
+## Use your taste
 
-Clone your collection, then install the skill for Claude Code:
+There is nothing to install. Clone your collection next to your projects and add the starter page once:
 
 ```
-mkdir -p ~/.claude/skills/taste
-sed "s|COLLECTION_PATH|$HOME/path/to/your-collection|g" skills/taste/SKILL.md > ~/.claude/skills/taste/SKILL.md
+cp collection/taste.md ~/path/to/your-collection/
 ```
 
-Then ask in any project: "use my taste for this landing page" or "what have I saved that would help here?" Other agents can use the same file as plain instructions.
+Then, in any project, point your agent at it:
+
+> Read ~/path/to/your-collection/taste.md and use my taste for this page.
+
+`taste.md` explains itself. It tells the agent how to check whether the page is out of date, how to update it from your links first, and how to use it well. It is only rewritten when an agent is about to use it and has 10 or more new links to learn from.
 
 ## Work on it
 
