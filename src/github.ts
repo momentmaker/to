@@ -3,6 +3,8 @@ export type Read = (path: string) => Promise<string | null>;
 export interface Commit {
   message: string;
   write?: Record<string, string>;
+  /** Files that are already in base64. */
+  pictures?: Record<string, string>;
   remove?: string[];
 }
 
@@ -74,7 +76,7 @@ function base64(text: string): string {
   return Buffer.from(text, "utf8").toString("base64");
 }
 
-async function push(env: Env, head: string, { message, write = {}, remove = [] }: Commit): Promise<void> {
+async function push(env: Env, head: string, { message, write = {}, pictures = {}, remove = [] }: Commit): Promise<void> {
   await graphql(
     env,
     `mutation ($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }`,
@@ -84,7 +86,10 @@ async function push(env: Env, head: string, { message, write = {}, remove = [] }
         expectedHeadOid: head,
         message: { headline: message },
         fileChanges: {
-          additions: Object.entries(write).map(([path, text]) => ({ path, contents: base64(text) })),
+          additions: [
+            ...Object.entries(write).map(([path, text]) => ({ path, contents: base64(text) })),
+            ...Object.entries(pictures).map(([path, contents]) => ({ path, contents })),
+          ],
           deletions: remove.map((path) => ({ path })),
         },
       },

@@ -1,5 +1,5 @@
 import { connectPage } from "./connect.ts";
-import { addToLatest, forget, keep } from "./keep.ts";
+import { addToLatest, answerOldFriend, forget, keep } from "./keep.ts";
 import { secretMatches } from "./secret.ts";
 import { escapeHtml, linkHtml, linksIn, ownWords, removeButtons, say, textOf, toast } from "./telegram.ts";
 import type { Message, Tap, Update } from "./telegram.ts";
@@ -48,11 +48,12 @@ async function hear(env: Env, message: Message): Promise<void> {
 async function onTap(env: Env, tap: Tap): Promise<void> {
   const { data, message } = tap;
   const url = message && linksIn(message)[0];
-  if (!url || (data !== "keep" && data !== "nah")) return;
+  if (!url || !data) return;
   const now = new Date();
   await toast(env, tap, "one moment");
   if (data === "keep") await say(env, await keep(env, { url, words: "", isReply: false, now }));
-  else await turnDown(env, url, textOf(message), now);
+  else if (data === "nah") await turnDown(env, url, textOf(message), now);
+  else if (data === "still" || data === "over") await answerOldFriend(env, url, data, now);
   await removeButtons(env, message);
 }
 
@@ -76,7 +77,7 @@ export default {
     return new Response(null);
   },
 
-  async scheduled(_controller, env): Promise<void> {
-    await attempt(env, () => sendPostcard(env));
+  async scheduled({ scheduledTime }, env): Promise<void> {
+    await attempt(env, () => sendPostcard(env, new Date(scheduledTime)));
   },
 } satisfies ExportedHandler<Env>;

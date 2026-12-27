@@ -4,6 +4,10 @@ export interface Link {
   saved: string;
   discussion?: string;
   archive?: string;
+  picture?: string;
+  /** When the owner last said they still love this, or that they have moved on. */
+  still?: string;
+  over?: string;
   why?: string;
   guess?: string;
   text: string;
@@ -13,14 +17,15 @@ export interface Entry {
   path: string;
   title: string;
   url: string;
+  mark?: "still" | "not anymore";
   note?: { kind: "why" | "guess"; text: string };
 }
 
-const FIELDS = ["url", "title", "saved", "discussion", "archive", "why", "guess"] as const;
+const FIELDS = ["url", "title", "saved", "discussion", "archive", "picture", "still", "over", "why", "guess"] as const;
 const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
 const TRACKING = /^(utm_.+|fbclid|gclid|igshid|mc_cid|mc_eid)$/;
-const ENTRY = /^- \[(.*)\]\((links\/[^)]+)\) <([^>]+)>(?: (why|guess): (.*))?$/;
-const INDEX_HEADER = "# Links\n\nOldest first. `why` is the owner's own words. `guess` is only an AI's guess.\n\n";
+const ENTRY = /^- \[(.*)\]\((links\/[^)]+)\) <([^>]+)>(?: \((still|not anymore)\))?(?: (why|guess): (.*))?$/;
+const INDEX_HEADER = "# Links\n\nOldest first. `why` is the owner's own words. `guess` is only an AI's guess. `(not anymore)` marks what they have moved on from.\n\n";
 const MAX_SLUG = 48;
 
 const quoted = (value: string) => JSON.stringify(value.toWellFormed()).replaceAll("\u007f", "\\u007F");
@@ -63,13 +68,14 @@ export function parseLink(file: string): Link {
 function entryLine(path: string, link: Link): string {
   const title = oneLine(link.title).replaceAll("[", "(").replaceAll("]", ")");
   const note = link.why ? ` why: ${oneLine(link.why)}` : link.guess ? ` guess: ${oneLine(link.guess)}` : "";
-  return `- [${title}](${path}) <${link.url}>${note}`;
+  const mark = link.over ? " (not anymore)" : link.still ? " (still)" : "";
+  return `- [${title}](${path}) <${link.url}>${mark}${note}`;
 }
 
 function parseEntry(line: string): Entry | undefined {
-  const [, title, path, url, kind, text] = ENTRY.exec(line) ?? [];
+  const [, title, path, url, mark, kind, text] = ENTRY.exec(line) ?? [];
   if (!title || !path || !url) return undefined;
-  return { path, title, url, ...(kind && text ? { note: { kind: kind as "why" | "guess", text } } : {}) };
+  return { path, title, url, ...(mark && { mark: mark as Entry["mark"] }), ...(kind && text ? { note: { kind: kind as "why" | "guess", text } } : {}) };
 }
 
 export function entries(index: string): Entry[] {
@@ -98,9 +104,13 @@ export function removeEntry(index: string, path: string): string {
     .join("\n");
 }
 
+/** One save as the AI sees it: never with a guess, which would teach it its own taste. */
+export const asEvidence = ({ title, path, note }: Entry) => `- [${title}](${path})${note?.kind === "why" ? ` why: ${note.text}` : ""}`;
+
 export function pastSaves(index: string): string {
   return entries(index)
-    .map(({ path, title, note }) => `- [${title}](${path})${note?.kind === "why" ? ` why: ${note.text}` : ""}`)
+    .filter(({ mark }) => mark !== "not anymore")
+    .map(asEvidence)
     .join("\n");
 }
 

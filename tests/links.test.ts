@@ -50,6 +50,12 @@ describe("the index", () => {
     expect(findEntry(index, "https://example.com/b")).toBeDefined();
   });
 
+  it("leaves what they have moved on from out of past saves", () => {
+    const index = addEntry("", "links/a.md", { ...link, over: "2026-12-31" });
+    expect(findEntry(index, link.url)?.mark).toBe("not anymore");
+    expect(pastSaves(index)).toBe("");
+  });
+
   it("hides guesses from past saves so the AI never learns from itself", () => {
     const index = addEntry("", "links/a.md", { ...link, why: undefined, guess: "secretly loves waves" });
     expect(pastSaves(index)).toContain("Great");

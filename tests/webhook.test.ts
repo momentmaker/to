@@ -2,7 +2,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index.ts";
-import { createWorld, linkFiles, serveArticle, serveHackerNews, servePage } from "./world.ts";
+import { PARAGRAPH, PICTURE, browserFor, createWorld, linkFiles, serveArticle, serveHackerNews, servePage } from "./world.ts";
 import type { World } from "./world.ts";
 
 const WAVE = "https://example.com/wave";
@@ -16,7 +16,7 @@ async function deliver(update: object, secret = "hook-secret", settings: object 
     headers: { "x-telegram-bot-api-secret-token": secret },
     body: JSON.stringify(update),
   });
-  const response = await worker.fetch(request, { ...env, ...settings }, ctx);
+  const response = await worker.fetch(request, { ...env, BROWSER: browserFor(world), ...settings }, ctx);
   await waitOnExecutionContext(ctx);
   return response.status;
 }
@@ -175,6 +175,73 @@ describe("sending a link", () => {
   });
 });
 
+describe("seeing the page", () => {
+  const JPG = "links/2026-12-27-the-great-wave.jpg";
+
+  it("keeps a picture beside the link, and shows it to the AI", async () => {
+    world.sights[WAVE] = {};
+    await deliver(message(WAVE));
+    expect(world.files.get(JPG)).toBe(PICTURE);
+    expect(onlyLink()).toContain(`picture = "${JPG}"`);
+    expect(world.commits).toHaveLength(1);
+    expect(JSON.stringify(world.asked[0]?.messages)).toContain(PICTURE);
+  });
+
+  it("keeps the link when no picture can be taken", async () => {
+    await deliver(message(WAVE));
+    expect(linkFiles(world)).toHaveLength(1);
+    expect(onlyLink()).not.toContain("picture =");
+  });
+
+  it("throws away the picture of a page that turned the browser away", async () => {
+    world.sights[WAVE] = { status: 403, html: `<p>${PARAGRAPH.repeat(3)}</p>` };
+    servePage(WAVE, "", { status: 403 });
+    await deliver(message(WAVE));
+    expect(world.files.has("links/2026-12-27-example-com-wave.jpg")).toBe(false);
+    expect(lastReply()).toContain("couldn't read the page");
+  });
+
+  it("reads pages that only appear once their JavaScript runs", async () => {
+    servePage(WAVE, "<title>Wave</title><div id=app></div>");
+    world.sights[WAVE] = { html: `<title>Wave</title><p>${PARAGRAPH.repeat(3)}</p>` };
+    await deliver(message(WAVE));
+    expect(onlyLink()).toContain("carved from cherry wood");
+  });
+
+  it("can guess from the picture alone", async () => {
+    servePage(WAVE, "<title>Wave</title><canvas></canvas>");
+    world.sights[WAVE] = { html: "<title>Wave</title><canvas></canvas>" };
+    await deliver(message(WAVE));
+    expect(onlyLink()).toContain("guess =");
+  });
+
+  it.each(["https://news.ycombinator.com/item?id=1", "https://old.reddit.com/r/japan", "https://x.com/a/status/1", "https://github.com/a/b", "https://www.youtube.com/watch?v=1"])(
+    "does not photograph sites that all look the same: %s",
+    async (url) => {
+      serveHackerNews({ 1: { title: "Ask HN: Why waves?", text: "I keep drawing them." } });
+      serveArticle(url.split("?")[0]!, "A page");
+      await deliver(message(url));
+      expect(linkFiles(world)).toHaveLength(1);
+      expect(world.looked).toEqual([]);
+    },
+  );
+
+  it("photographs the article behind a Hacker News link", async () => {
+    serveHackerNews({ 1: { title: "Wave", url: WAVE } });
+    world.sights[WAVE] = {};
+    await deliver(message("https://news.ycombinator.com/item?id=1"));
+    expect(world.looked).toEqual([WAVE]);
+    expect(world.files.get(JPG)).toBe(PICTURE);
+  });
+
+  it("forgets the picture with the link", async () => {
+    world.sights[WAVE] = {};
+    await deliver(message(WAVE));
+    await deliver(message("/forget last"));
+    expect(world.files.has(JPG)).toBe(false);
+  });
+});
+
 describe("adding a thought later", () => {
   beforeEach(() => deliver(message(WAVE)));
 
@@ -277,6 +344,17 @@ describe("answering a postcard", () => {
     world.files.set("nah.md", `- [Old](<${WAVE}/old>) dull\n`);
     await deliver(tap("nah"));
     expect(world.files.get("nah.md")).toContain(`<${WAVE}>`);
+  });
+
+  it.each([
+    ["still", "still = \"20", "(still)"],
+    ["over", "over = \"20", "(not anymore)"],
+  ])("remembers what the owner says about an old friend: %s", async (data, inFile, inIndex) => {
+    await deliver(message(WAVE));
+    await deliver(tap(data));
+    expect(onlyLink()).toContain(inFile);
+    expect(world.files.get("index.md")).toContain(inIndex);
+    expect(world.sent.map(({ method }) => method)).toContain("editMessageReplyMarkup");
   });
 
   it("ignores taps from anyone else", async () => {
