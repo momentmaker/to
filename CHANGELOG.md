@@ -9,6 +9,7 @@
 - Send a link and you're done. The bot guesses why you kept it, and your own words replace the guess whenever you add them.
 - Page text is saved with each link, so it outlives the page.
 - `taste.md`, one page on what you love, rewritten as your collection changes.
+- `me.md`, where you tell your agents what you love and what you're done with. It counts most, and the AI never edits it.
 - Postcards: twice a week, one find from the web that grew out of your saves. Keep it or say nah.
 - A `taste` skill so agents can use your collection in any project.
 - Runs on a Cloudflare Worker. No server, no database, 7 settings instead of 47.

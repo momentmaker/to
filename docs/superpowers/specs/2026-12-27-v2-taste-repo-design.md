@@ -27,6 +27,7 @@ Eight months of real use, measured from the collection:
 |---|---|
 | Send a link and nothing else is asked | Least friction. Words sent with a link, or as a reply, are kept as `why` |
 | The AI guesses why, labeled `guess` | It sees the page, `taste.md`, and past saves with the owner's own words |
+| `me.md` is the owner's to write, and outranks what the AI infers | The collection leans toward AI tools; the owner also loves things it barely shows yet |
 | Guesses are never fed back to the AI | Otherwise it would learn its own taste instead of the owner's |
 | An unreadable page gets no guess | No invented content |
 | The page text is stored, not a summary | Links rot; text lets later agents judge for themselves |

@@ -103,6 +103,17 @@ describe("taste.md", () => {
     expect(written()).toBe(2);
   });
 
+  it("follows what the owner says about themselves, and never edits it", async () => {
+    const me = "# Me\n\n- meditation\n";
+    await runSchedule();
+    world.asked.length = 0;
+    world.files.set("me.md", me);
+    await runSchedule();
+    expect(written()).toBe(2);
+    expect(world.asked.map(({ messages }) => JSON.stringify(messages).includes("meditation"))).toEqual([true, true]);
+    expect(world.files.get("me.md")).toBe(me);
+  });
+
   it("is refused when it cites a save that does not exist, without costing the postcard", async () => {
     taste = "- Loves boats. [Boats](links/boats.md)";
     await runSchedule();

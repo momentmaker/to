@@ -30,11 +30,18 @@ npm run deploy
 
 Note the address it prints. Nothing reaches it yet.
 
-## 4. Stop the old server and copy its database
-
-Stop the app, but don't delete it or its storage yet. Then copy every file that starts with `to.db` from its data folder (`/data` by default) to your computer.
+## 4. Copy the database and stop the old server
 
 The database holds the page text of your old links, which was never saved to GitHub. Without it the move still works, but those links will have no text.
+
+On the machine that runs the old bot, find its container with `docker ps`, then make a safe copy while it runs:
+
+```
+docker exec CONTAINER python -c "import sqlite3; sqlite3.connect('/data/to.db').backup(sqlite3.connect('/data/to-v1.db'))"
+docker cp CONTAINER:/data/to-v1.db .
+```
+
+Bring `to-v1.db` to your computer, for example with `scp`. Then stop the app. Don't delete it or its storage yet.
 
 Hold any new links until step 6. Telegram retries for a while, but it can give up.
 
@@ -44,7 +51,7 @@ Do this before connecting the new bot, so your old links and new ones end up in 
 
 ```
 git -C ~/path/to/your-collection pull
-npm run migrate -- ~/path/to/your-collection ~/path/to/to.db
+npm run migrate -- ~/path/to/your-collection ~/path/to/to-v1.db
 ```
 
 Look over `index.md`, then commit and push:
@@ -82,7 +89,7 @@ Follow [Give it to your agents](../README.md#give-it-to-your-agents) in the READ
 
 ## 9. Clean up
 
-After a week without trouble, delete the old server and its storage, the alerts bot, and any OpenAI, Zyte, Exa or X keys you made for v1. Keep the copy of `to.db`.
+After a week without trouble, delete the old server and its storage, the alerts bot, and any OpenAI, Zyte, Exa or X keys you made for v1. Keep `to-v1.db`.
 
 ## Going back
 

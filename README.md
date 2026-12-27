@@ -24,6 +24,7 @@ That is the whole job. No tags, no folders, no questions.
 
 | File | What it holds |
 |---|---|
+| `me.md` | Optional. What you love and what you're done with, in your own words. You write it, and the AI never changes it |
 | `taste.md` | One page on what you love, how you like things made, and what you turn away from. Rewritten when your collection changes |
 | `index.md` | Every link on one line, with your why or the bot's guess |
 | `links/` | One file per link, with the text of the page |
@@ -32,6 +33,21 @@ That is the whole job. No tags, no folders, no questions.
 There is no database. If you stop using the bot, you still have your collection.
 
 If the bot can't read a page, it says so and makes no guess. X, Reddit and pages behind a login often can't be read; the link is still kept.
+
+**Tell it directly.** If your links don't show the whole picture yet, add a `me.md` to your collection:
+
+```
+# Me
+
+## What I love
+- Japan
+- meditation
+
+## Done with
+- my old side project
+```
+
+It counts more than anything the AI works out for itself, and it steers `taste.md` and the postcards.
 
 ## Commands
 

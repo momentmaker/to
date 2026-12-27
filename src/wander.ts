@@ -1,11 +1,12 @@
 import { describeTaste, wanderFrom } from "./claude.ts";
-import type { Find } from "./claude.ts";
+import type { Find, Notebook } from "./claude.ts";
 import { edit, openRepo } from "./github.ts";
 import { INDEX, TASTE } from "./keep.ts";
 import { cleanUrl, entries, findEntry, pastSaves } from "./links.ts";
 import { readPage } from "./page.ts";
 import { escapeHtml, linkHtml, say } from "./telegram.ts";
 
+const ME = "me.md";
 const NAH = "nah.md";
 const NAH_HEADER = "# Nah\n\nFinds the owner turned down.\n\n";
 const MIN_LINKS = 5;
@@ -14,8 +15,8 @@ const TRIES = 2;
 
 const isTurnedDown = (nah: string | null, url: string) => nah?.includes(`<${url}>`) ?? false;
 
-async function fingerprint(...parts: (string | null)[]): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
+async function fingerprint(notebook: Notebook): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(notebook)));
   return Buffer.from(digest).toString("hex").slice(0, 12);
 }
 
@@ -26,15 +27,15 @@ function someOf<T>(items: T[], count: number): T[] {
 
 export async function refreshTaste(env: Env): Promise<void> {
   const read = await openRepo(env);
-  const [index, nah, current] = await Promise.all([read(INDEX), read(NAH), read(TASTE)]);
+  const [index, me, nah, current] = await Promise.all([read(INDEX), read(ME), read(NAH), read(TASTE)]);
   const saves = entries(index ?? "");
   if (saves.length < MIN_LINKS) return;
 
-  const evidence = pastSaves(index ?? "");
-  const stamp = `<!-- written from ${await fingerprint(evidence, nah)} -->`;
+  const notebook = { me, saves: pastSaves(index ?? ""), nah };
+  const stamp = `<!-- written from ${await fingerprint(notebook)} -->`;
   if (current?.trimEnd().endsWith(stamp)) return;
 
-  const taste = await describeTaste(env, evidence, nah);
+  const taste = await describeTaste(env, notebook);
   const known = new Set(saves.map(({ path }) => path));
   const cited = [...taste.matchAll(/\]\((links\/[^)]+)\)/g)].map(([, path]) => path!);
   const invented = cited.filter((path) => !known.has(path));
@@ -57,13 +58,13 @@ async function postcardFrom(find: Find, index: string, nah: string | null): Prom
 
 export async function sendPostcard(env: Env): Promise<void> {
   const read = await openRepo(env);
-  const [index, nah, taste] = await Promise.all([read(INDEX), read(NAH), read(TASTE)]);
+  const [index, me, nah, taste] = await Promise.all([read(INDEX), read(ME), read(NAH), read(TASTE)]);
   const saves = entries(index ?? "");
   if (!index || saves.length < MIN_LINKS) return;
 
   for (let attempt = 0; attempt < TRIES; attempt++) {
     const seeds = someOf(saves, SEEDS).map(({ title, path }) => `- [${title}](${path})`);
-    const find = await wanderFrom(env, seeds, taste, pastSaves(index), nah);
+    const find = await wanderFrom(env, seeds, taste, { me, saves: pastSaves(index), nah });
     const postcard = await postcardFrom(find, index, nah);
     if (postcard) return say(env, postcard, { keep: "keep", nah: "nah" });
     console.warn("find not used", find);

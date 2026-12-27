@@ -16,5 +16,3 @@ __pycache__/
 .agents/
 .claude/skills/
 .superpowers/
-kaijutsu.json
-kaijutsu.lock.json
