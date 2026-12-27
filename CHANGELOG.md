@@ -4,6 +4,9 @@
 
 ### New
 
+- **Eyes.** Each link is saved with a picture of the page. Agents can see what you loved, and the bot's guesses look too. Pages that need JavaScript can now be read.
+- **Old friends.** On Thursdays, the postcard is something you saved long ago that rhymes with now. Tap *still* or *not anymore*. What you've moved on from no longer steers anything.
+- **Fruit.** `taste.md` asks your agents to note in `fruit.md` when a link grows into something you made. It counts more than any other link.
 - Set it up from your browser: a Deploy to Cloudflare button, then a `/connect` page on your Worker. No terminal needed.
 - Set it up with your coding agent: point it at `docs/agent-setup.md`.
 - Connecting checks your GitHub, Claude and Telegram settings first, and says which one is wrong.

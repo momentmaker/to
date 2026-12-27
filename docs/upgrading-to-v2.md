@@ -90,7 +90,7 @@ Send it a link. You should get a guess back within half a minute.
 
 Pull your collection, then ask any agent to read its `taste.md` and bring it up to date. See [Use your taste](../README.md#use-your-taste).
 
-Postcards arrive on Mondays and Thursdays. To try one now, run `npm run dev`, then `curl http://localhost:8787/__scheduled` in another terminal.
+Postcards arrive on Mondays and Thursdays. Links you moved have no pictures; new ones will. To try a postcard now, run `npm run dev`, then `curl http://localhost:8787/__scheduled` in another terminal.
 
 ## 8. Clean up
 

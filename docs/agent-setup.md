@@ -124,5 +124,5 @@ If the collection already has 10 or more links, follow the instructions inside i
 ## 9. Tell them how to use it
 
 - Send links to the bot. Adding words is optional.
-- On Mondays and Thursdays it sends one find, with *keep* and *nah* buttons, once they have five links.
+- Once they have five links, it sends one new find on Mondays. On Thursdays it brings back something they saved at least two months ago.
 - In any project, say: "Read /path/to/collection/taste.md and use my taste for this." Give them the real path.

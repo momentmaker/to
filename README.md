@@ -14,11 +14,13 @@ That is the whole job. No tags, no folders, no questions.
 
 ## How it works
 
-**You send a link.** The bot reads the page, saves its text, and guesses why you kept it, based on what you have saved before.
+**You send a link.** The bot reads the page, saves its text and a picture of it, and guesses why you kept it, based on what you have saved before.
 
 **You add words only if you want to.** Type them next to the link, or reply to any message about it. Your words are saved as `why` and always count for more than a `guess`. Guesses are never shown to the AI again, so it learns your taste and not its own.
 
-**It wanders for you.** On Mondays and Thursdays the bot follows your links somewhere new and sends one find, naming the saves that led there. Tap *keep* or *nah*. Both teach it.
+**It wanders for you.** On Mondays the bot follows your links somewhere new and sends one find, naming the saves that led there. Tap *keep* or *nah*. Both teach it.
+
+**It brings back old friends.** On Thursdays it returns something you saved long ago that rhymes with what you're into now. Tap *still* or *not anymore*, because taste changes.
 
 **Your agents read it.** Everything lives in a private GitHub repo you own:
 
@@ -27,12 +29,15 @@ That is the whole job. No tags, no folders, no questions.
 | `me.md` | Optional. What you love and what you're done with, in your own words. You write it, and the AI never changes it |
 | `taste.md` | One page on what you love, how you like things made, and what you turn away from. Your agents write it and keep it current |
 | `index.md` | Every link on one line, with your why or the bot's guess |
-| `links/` | One file per link, with the text of the page |
+| `links/` | One file per link, with the text of the page, and a picture of it beside it |
 | `nah.md` | Finds you turned down |
+| `fruit.md` | Links that grew into something you made. Your agents add to it |
 
 There is no database. If you stop using the bot, you still have your collection.
 
 If the bot can't read a page, it says so and makes no guess. X, Reddit and pages behind a login often can't be read; the link is still kept.
+
+It takes no pictures of Hacker News, Reddit, X, GitHub or YouTube, where every page has the site's own look. For a Hacker News link, it takes one of the article. Change the list in `src/look.ts`.
 
 **Tell it directly.** If your links don't show the whole picture yet, add a `me.md` to your collection:
 
@@ -102,6 +107,7 @@ npm run connect -- https://to.<your-subdomain>.workers.dev
 - Each link costs one Claude call. Each wander costs a few more, plus web searches.
 - The model is Claude Opus 5.6, which requires 30-day data retention on your Claude account. Change it in `src/claude.ts`, and the postcard days in `wrangler.jsonc`.
 - GitHub tokens expire. If saving starts to fail after a long time, make a new one.
+- Pictures use Cloudflare's Browser Run. The free plan includes 10 minutes a day, and each picture takes a few seconds.
 - Cloudflare's free plan allows 10 ms of computing per request, which very large pages can exceed. If links go missing without a reply, check the Worker's logs or move to the paid plan.
 
 ## Use your taste
