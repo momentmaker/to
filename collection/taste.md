@@ -28,7 +28,7 @@
 
 - What the owner asks for now beats anything here. After that, `me.md` counts most, then this page.
 - For the project you are in, search `index.md` for links saved with it in mind. Open the ones that matter in `links/`, and visit the live page when how it looks or works is the point.
-- Many links have a picture of the page beside them: `links/NAME.md` has `links/NAME.jpg`. For anything visual, look at the pictures. They show what the words can't.
+- Many links have a picture of the page beside them: `links/NAME.md` has `links/NAME.jpg`. For anything visual, look at the pictures. They show what the words can't. If one looks empty, the site probably needs 3D graphics, so visit the live page instead.
 - `fruit.md` lists links that grew into something they made. Nothing says more about what moves them.
 - In `index.md`, `why` is the owner's own words. `guess` is only an AI's guess.
 - `(not anymore)` marks what they have moved on from. `(still)` marks what they came back to and still love.
