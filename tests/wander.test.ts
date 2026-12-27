@@ -74,6 +74,19 @@ describe("postcards", () => {
     expect(JSON.stringify(world.asked[0]?.messages)).toContain("meditation");
   });
 
+  it("neither start from nor lead back to what the owner moved on from", async () => {
+    const over = "- [Crypto](links/crypto.md) <https://example.com/crypto> (not anymore) why: old love";
+    world.files.set("index.md", `${INDEX}${over}\n`.replace(/links\/map-[2-5]\.md\) <[^>]+>/g, "$& (not anymore)"));
+    find = { ...find, because: ["links/crypto.md"] };
+    await runSchedule();
+    const asked = JSON.stringify(world.asked[0]?.messages);
+    const part = (tag: string) => asked.split(`<${tag}>`)[1]?.split(`</${tag}>`)[0] ?? "";
+    expect(part("seeds")).toContain("Map 1");
+    expect(part("seeds")).not.toMatch(/Crypto|Map 2/);
+    expect(part("turned_down")).toContain("Crypto");
+    expect(postcards()).toEqual([]);
+  });
+
   it("lean on what their links grew into", async () => {
     world.files.set("fruit.md", "- Densha grew from a train map");
     await runSchedule();
@@ -110,6 +123,28 @@ describe("old friends, on Thursdays", () => {
     );
     expect(postcards()[0]?.reply_markup?.inline_keyboard[0]?.map(({ callback_data }) => callback_data)).toEqual(["still", "over"]);
     expect(world.asked[0]?.tools).toBeUndefined();
+  });
+
+  it("do not offer the same save two weeks running", async () => {
+    const olds = [1, 2, 3, 4].map((n) => entry(`links/2026-06-1${n}-old.md`, 10 + n));
+    world.files.set("index.md", `# Links\n\n${[...olds, ...recent].join("\n")}\n`);
+    const offered = async (when: Date): Promise<string[]> => {
+      world.asked.length = 0;
+      await runSchedule(when);
+      const old = JSON.stringify(world.asked[0]?.messages).split("<old_saves>")[1]?.split("</old_saves>")[0] ?? "";
+      return old.match(/links\/[\w-]+\.md/g) ?? [];
+    };
+    const first = await offered(THURSDAY);
+    const second = await offered(new Date(THURSDAY.getTime() + 7 * 24 * 60 * 60 * 1000));
+    expect(first.length).toBeGreaterThan(0);
+    expect(second.length).toBeGreaterThan(0);
+    expect(second.filter((path) => first.includes(path))).toEqual([]);
+  });
+
+  it("fit in one Telegram message however much the owner once wrote", async () => {
+    world.files.set("index.md", `# Links\n\n${[entry(OLD, 9, ` why: ${"so much to say ".repeat(400)}`), ...recent].join("\n")}\n`);
+    await runSchedule(THURSDAY);
+    expect(postcards()[0]?.text?.length).toBeLessThan(1000);
   });
 
   it("are not sent when the AI names a save that is not old", async () => {

@@ -1,3 +1,4 @@
+/** Null when there is no such file. Empty for a file that is not text, such as a picture. */
 export type Read = (path: string) => Promise<string | null>;
 
 export interface Commit {
@@ -67,8 +68,8 @@ function readerAt(env: Env, head: string): Read {
       { ...repository(env), expression: `${head}:${path}` },
     );
     const file = data.repository.object;
-    if (file?.isTruncated) throw new Error(`${path} is too large to read whole`);
-    return file?.text ?? null;
+    if (file?.text && file.isTruncated) throw new Error(`${path} is too large to read whole`);
+    return file && (file.text ?? "");
   };
 }
 

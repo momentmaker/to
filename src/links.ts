@@ -107,9 +107,11 @@ export function removeEntry(index: string, path: string): string {
 /** One save as the AI sees it: never with a guess, which would teach it its own taste. */
 export const asEvidence = ({ title, path, note }: Entry) => `- [${title}](${path})${note?.kind === "why" ? ` why: ${note.text}` : ""}`;
 
+/** Everything except what the owner has moved on from. */
+export const currentEntries = (index: string) => entries(index).filter(({ mark }) => mark !== "not anymore");
+
 export function pastSaves(index: string): string {
-  return entries(index)
-    .filter(({ mark }) => mark !== "not anymore")
+  return currentEntries(index)
     .map(asEvidence)
     .join("\n");
 }

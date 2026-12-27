@@ -160,7 +160,8 @@ async function readArticle(url: string, look?: Look): Promise<Page> {
   if (!sight) return page;
   if (page.text) return { ...page, picture: sight.picture };
   const rendered = new Response(sight.html, { headers: { "content-type": "text/html; charset=utf-8" } });
-  return { ...named(url, await readHtml(rendered)), picture: sight.picture };
+  const { title, text } = await readHtml(rendered);
+  return { ...named(url, { title: title || page.title, text }), picture: sight.picture };
 }
 
 async function hackerNewsItem(id: string | number): Promise<HackerNewsItem | null> {

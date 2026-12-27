@@ -12,6 +12,10 @@
 - Connecting checks your GitHub, Claude and Telegram settings first, and says which one is wrong.
 - Connecting adds a starter `taste.md` to a collection that has none.
 
+### Coming from 2.0
+
+Redeploy, then update your collection's `taste.md`: replace step 3 at the top, and everything below the line, with the text from `collection/taste.md`. Your four sections stay as they are.
+
 ### Better
 
 - `npm run deploy` names any setting you haven't filled in.

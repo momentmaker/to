@@ -105,9 +105,9 @@ npm run connect -- https://to.<your-subdomain>.workers.dev
 
 - Postcards start once you have five links.
 - Each link costs one Claude call. Each wander costs a few more, plus web searches.
-- The model is Claude Opus 5.6, which requires 30-day data retention on your Claude account. Change it in `src/claude.ts`, and the postcard days in `wrangler.jsonc`.
+- The model is Claude Opus 5.6, which requires 30-day data retention on your Claude account. Change it in `src/claude.ts`. Change the postcard days in `wrangler.jsonc`, and which of them is for old friends in `src/wander.ts`.
 - GitHub tokens expire. If saving starts to fail after a long time, make a new one.
-- Pictures use Cloudflare's Browser Run. The free plan includes 10 minutes a day, and each picture takes a few seconds.
+- Pictures use Cloudflare's Browser Run. The free plan includes 10 minutes a day and one picture every 10 seconds, so a few links sent at once may go without.
 - Cloudflare's free plan allows 10 ms of computing per request, which very large pages can exceed. If links go missing without a reply, check the Worker's logs or move to the paid plan.
 
 ## Use your taste

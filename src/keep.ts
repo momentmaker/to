@@ -1,7 +1,7 @@
 import { guessWhy } from "./claude.ts";
 import { edit, openRepo } from "./github.ts";
 import type { Edit, Read } from "./github.ts";
-import { addEntry, cleanUrl, entries, findEntry, freePath, parseLink, pastSaves, removeEntry, renderLink, setEntry } from "./links.ts";
+import { addEntry, cleanUrl, entries, findEntry, freePath, frontMatter, parseLink, pastSaves, removeEntry, renderLink, setEntry } from "./links.ts";
 import type { Entry, Link } from "./links.ts";
 import { look } from "./look.ts";
 import { readPage } from "./page.ts";
@@ -127,19 +127,21 @@ export async function forget(env: Env, which: { url: string } | "last"): Promise
   return edit(env, async (read) => {
     const index = await readIndex(read);
     if (!findEntry(index, entry.url)) return { result };
-    const { picture } = await readEntry(read, entry);
+    const file = await read(entry.path);
+    const { picture } = frontMatter(file ?? "").fields;
+    const remove = [...(file === null ? [] : [entry.path]), ...(picture && (await read(picture)) !== null ? [picture] : [])];
     return {
       result,
-      commit: { message: "forget a link", write: { [INDEX]: removeEntry(index, entry.path) }, remove: [entry.path, ...(picture ? [picture] : [])] },
+      commit: { message: "forget a link", write: { [INDEX]: removeEntry(index, entry.path) }, remove },
     };
   });
 }
 
-export function answerOldFriend(env: Env, url: string, answer: "still" | "over", now: Date): Promise<void> {
+export function answerOldFriend(env: Env, url: string, answer: "still" | "over", now: Date): Promise<string | undefined> {
   return edit(env, async (read) => {
     const index = await readIndex(read);
     const entry = findEntry(index, url);
-    if (!entry) return { result: undefined };
+    if (!entry) return { result: DONT_HAVE };
     const { still: _still, over: _over, ...rest } = await readEntry(read, entry);
     const link: Link = { ...rest, [answer]: now.toISOString().slice(0, 10) };
     return {

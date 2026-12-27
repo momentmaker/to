@@ -8,21 +8,32 @@ export type Look = (url: string) => Promise<Sight | undefined>;
 
 /** Every page here has the site's own look, so a picture would say nothing about what was saved. */
 const LOOK_ALIKES = ["news.ycombinator.com", "reddit.com", "x.com", "twitter.com", "xcancel.com", "github.com", "youtube.com", "youtu.be"];
-const LOAD_TIMEOUT_MS = 12_000;
-const GIVE_UP_MS = 20_000;
+const LOAD_TIMEOUT_MS = 10_000;
+const SETTLE_MS = 2_000;
+const GIVE_UP_MS = 18_000;
+/** Cloudflare's free plan allows one look every 10 seconds. */
+const BUSY_WAIT_S = 10;
 
-async function photograph(env: Env, url: string): Promise<Sight | undefined> {
-  const response = await env.BROWSER.quickAction("snapshot", {
+function snapshot(env: Env, url: string): Promise<Response> {
+  return env.BROWSER.quickAction("snapshot", {
     url,
     viewport: { width: 1280, height: 800 },
-    gotoOptions: { waitUntil: "networkidle2", timeout: LOAD_TIMEOUT_MS },
-    bestAttempt: true,
+    gotoOptions: { waitUntil: "load", timeout: LOAD_TIMEOUT_MS },
+    waitForTimeout: SETTLE_MS,
     screenshotOptions: { type: "jpeg", quality: 70 },
   });
+}
+
+async function photograph(env: Env, url: string): Promise<Sight> {
+  let response = await snapshot(env, url);
+  if (response.status === 429) {
+    await scheduler.wait(Number(response.headers.get("retry-after") ?? BUSY_WAIT_S) * 1000);
+    response = await snapshot(env, url);
+  }
   if (!response.ok) throw new Error(`the browser answered ${response.status}`);
   const { result, meta } = await response.json<BrowserRunSnapshotSuccessResponse>();
-  const turnedAway = meta.status < 200 || meta.status >= 300;
-  if (turnedAway || !result.screenshot) throw new Error(`the page answered ${meta.status}`);
+  const loaded = meta.finalUrl && meta.status >= 200 && meta.status < 300;
+  if (!loaded || !result.screenshot) throw new Error(`the page answered ${meta.status}`);
   return { html: result.content ?? "", picture: result.screenshot };
 }
 

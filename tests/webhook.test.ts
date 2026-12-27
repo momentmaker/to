@@ -201,6 +201,25 @@ describe("seeing the page", () => {
     expect(lastReply()).toContain("couldn't read the page");
   });
 
+  it("does not keep a picture of a page that never loaded", async () => {
+    world.sights[WAVE] = { neverLoaded: true };
+    await deliver(message(WAVE));
+    expect(onlyLink()).not.toContain("picture =");
+  });
+
+  it("tries once more when the browser is busy", async () => {
+    world.sights[WAVE] = { busyFirst: true };
+    await deliver(message(WAVE));
+    expect(world.files.get(JPG)).toBe(PICTURE);
+  });
+
+  it("keeps the page's own title when the rendered page has none", async () => {
+    servePage(WAVE, "<title>Ridealong: live trains</title><div id=app></div>");
+    world.sights[WAVE] = { html: `<p>${PARAGRAPH.repeat(3)}</p>` };
+    await deliver(message(WAVE));
+    expect(onlyLink()).toContain('title = "Ridealong: live trains"');
+  });
+
   it("reads pages that only appear once their JavaScript runs", async () => {
     servePage(WAVE, "<title>Wave</title><div id=app></div>");
     world.sights[WAVE] = { html: `<title>Wave</title><p>${PARAGRAPH.repeat(3)}</p>` };
@@ -239,6 +258,17 @@ describe("seeing the page", () => {
     await deliver(message(WAVE));
     await deliver(message("/forget last"));
     expect(world.files.has(JPG)).toBe(false);
+  });
+
+  it.each([
+    ["the picture was already deleted by hand", () => world.files.delete(JPG)],
+    ["the link file was broken by hand", () => world.files.set(linkFiles(world)[0]!, "oops")],
+  ])("still forgets when %s", async (_reason, damage) => {
+    world.sights[WAVE] = {};
+    await deliver(message(WAVE));
+    damage();
+    await deliver(message("/forget last"));
+    expect(linkFiles(world)).toEqual([]);
   });
 });
 
@@ -355,6 +385,11 @@ describe("answering a postcard", () => {
     expect(onlyLink()).toContain(inFile);
     expect(world.files.get("index.md")).toContain(inIndex);
     expect(world.sent.map(({ method }) => method)).toContain("editMessageReplyMarkup");
+  });
+
+  it("says so when it no longer has the old friend", async () => {
+    await deliver(tap("still"));
+    expect(world.sent.map(({ text }) => text)).toContain("i don't have that one.");
   });
 
   it("ignores taps from anyone else", async () => {

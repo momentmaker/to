@@ -5,7 +5,7 @@ import { ORCHURATOR } from "./voice.ts";
 const MODEL = "claude-opus-5-6";
 const MAX_TOKENS = 16_000;
 const MAX_RESUMES = 5;
-const GUESS_TIMEOUT_MS = 25_000;
+const GUESS_TIMEOUT_MS = 20_000;
 const PAGE_EXCERPT = 20_000;
 
 type Params = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
