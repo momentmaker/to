@@ -3,6 +3,7 @@
     "target": "es2024",
     "module": "esnext",
     "moduleResolution": "bundler",
+    "moduleDetection": "force",
     "lib": ["es2024"],
     "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-plugin/types", "node"],
     "strict": true,
