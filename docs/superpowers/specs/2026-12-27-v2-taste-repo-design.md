@@ -1,7 +1,7 @@
 # v2: a home for the owner's taste
 
 **Date:** 2026-12-27
-**Status:** Done. Released as v2.0.0 on 2026-12-27. Setup was made easier in v2.1.0
+**Status:** Done. Released as v2.0.0 on 2026-12-27. Easier setup and the three senses follow in v2.1.0
 
 ## North star
 
@@ -40,6 +40,7 @@ Eight months of real use, measured from the collection:
 
 - `src/index.ts`: webhook and schedule entry points, owner check
 - `src/keep.ts`: save, add words, forget
+- `src/look.ts`: a picture of the page, and its text once JavaScript has run
 - `src/page.ts`: read an article or a Hacker News thread
 - `src/links.ts`: file and index formats (pure)
 - `src/github.ts`: read at a commit, write one atomic commit, retry if the branch moved
@@ -58,10 +59,22 @@ Telegram's retries harmless.
 checks that the find loads, is new, and names real saves. *Keep* saves it, *nah*
 records it in `nah.md`.
 
+## v2.1: senses
+
+| Decision | Reason |
+|---|---|
+| Save a JPEG of each page, 1280 by 800, beside its link file | Taste is mostly about how things look, and pages disappear |
+| No pictures of Hacker News, Reddit, X, GitHub or YouTube | Every page there has the site's own look |
+| Drop the picture when the page answers with an error status | Bot walls would be saved as if they were the page |
+| A picture is never required | A slow or blocked browser must not cost the owner a link |
+| Thursday's postcard is an old save | Saves were forgotten, and nothing recorded that taste moves on |
+| `(still)` and `(not anymore)` live in the index line | One place to look, and no new file |
+| `fruit.md` is written by agents, following `taste.md` | Only the agent doing the work knows what a link turned into |
+
 ## Not now
 
-Collisions, a "would I save this?" review tool, tracking what a link inspired,
-and embeddings. An agent with `taste.md` can already do the first two by hand.
+Collisions, a "would I save this?" review tool, access from phone AI apps, and
+embeddings. An agent with `taste.md` can already do the first two by hand.
 
 ## Rollout
 

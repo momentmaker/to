@@ -1,8 +1,12 @@
+import type { Look } from "./look.ts";
+
 export interface Page {
   url: string;
   title: string;
   text: string;
   discussion?: string;
+  /** A JPEG of the page, in base64. */
+  picture?: string;
 }
 
 interface HackerNewsItem {
@@ -132,22 +136,32 @@ export function nameFromUrl(url: string): string {
   return hostname.replace(/^www\./, "") + pathname.replace(/\/$/, "");
 }
 
-async function readArticle(url: string): Promise<Page> {
-  const unread = { url, title: nameFromUrl(url), text: "" };
+function named(url: string, { title, text }: { title: string; text: string }): Page {
+  const onlySiteName = !text && new URL(url).hostname.includes(title.toLowerCase());
+  return { url, title: title && !onlySiteName ? title : nameFromUrl(url), text };
+}
+
+async function fetchArticle(url: string): Promise<Page> {
+  const unread = named(url, { title: "", text: "" });
   try {
     const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
     const type = response.headers.get("content-type") ?? "";
-    if (response.ok && type.includes("html")) {
-      const { title, text } = await readHtml(response);
-      const onlySiteName = !text && new URL(url).hostname.includes(title.toLowerCase());
-      return { url, title: title && !onlySiteName ? title : unread.title, text };
-    }
+    if (response.ok && type.includes("html")) return named(url, await readHtml(response));
     if (response.ok && type.startsWith("text/")) return { ...unread, text: printable(await response.text()).slice(0, MAX_TEXT) };
     await response.body?.cancel();
   } catch (error) {
     console.warn("page not read", { url, error: String(error) });
   }
   return unread;
+}
+
+async function readArticle(url: string, look?: Look): Promise<Page> {
+  const [page, sight] = await Promise.all([fetchArticle(url), look?.(url)]);
+  if (!sight) return page;
+  if (page.text) return { ...page, picture: sight.picture };
+  const rendered = new Response(sight.html, { headers: { "content-type": "text/html; charset=utf-8" } });
+  const { title, text } = await readHtml(rendered);
+  return { ...named(url, { title: title || page.title, text }), picture: sight.picture };
 }
 
 async function hackerNewsItem(id: string | number): Promise<HackerNewsItem | null> {
@@ -162,12 +176,12 @@ async function hackerNewsItem(id: string | number): Promise<HackerNewsItem | nul
 
 const plain = (html = "") => tidy(html.replaceAll("<p>", "\n\n").replace(/<[^>]+>/g, ""));
 
-async function readThread(url: string, id: string): Promise<Page> {
+async function readThread(url: string, id: string, look?: Look): Promise<Page> {
   const item = await hackerNewsItem(id);
   if (!item) return { url, title: nameFromUrl(url), text: "" };
 
   const [article, ...comments] = await Promise.all([
-    item.url ? readArticle(item.url) : undefined,
+    item.url ? readArticle(item.url, look) : undefined,
     ...(item.kids ?? []).slice(0, MAX_COMMENTS).map(hackerNewsItem),
   ]);
   const replies = comments.flatMap((comment) => (comment?.text && !comment.dead && !comment.deleted ? [plain(comment.text)] : []));
@@ -175,11 +189,11 @@ async function readThread(url: string, id: string): Promise<Page> {
     .filter(Boolean)
     .join("\n\n");
   const title = (article?.text && article.title) || item.title || nameFromUrl(url);
-  return article ? { url: article.url, title, text, discussion: url } : { url, title, text };
+  return article ? { ...article, title, text, discussion: url } : { url, title, text };
 }
 
-export async function readPage(url: string): Promise<Page> {
+export async function readPage(url: string, look?: Look): Promise<Page> {
   const { hostname, searchParams } = new URL(url);
   const id = searchParams.get("id");
-  return hostname === "news.ycombinator.com" && id && /^\d+$/.test(id) ? readThread(url, id) : readArticle(url);
+  return hostname === "news.ycombinator.com" && id && /^\d+$/.test(id) ? readThread(url, id, look) : readArticle(url, look);
 }

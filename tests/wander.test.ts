@@ -11,8 +11,11 @@ const INDEX = `# Links\n\n${[1, 2, 3, 4, 5].map((n) => `- [Map ${n}](links/map-$
 let world: World;
 let find: object;
 
-async function runSchedule() {
-  await worker.scheduled(createScheduledController(), env);
+const MONDAY = new Date("2026-12-28T15:00:00Z");
+const THURSDAY = new Date("2026-12-31T15:00:00Z");
+
+async function runSchedule(scheduledTime = MONDAY) {
+  await worker.scheduled(createScheduledController({ scheduledTime }), env);
 }
 
 const postcards = () => world.sent.filter(({ reply_markup }) => reply_markup);
@@ -71,6 +74,25 @@ describe("postcards", () => {
     expect(JSON.stringify(world.asked[0]?.messages)).toContain("meditation");
   });
 
+  it("neither start from nor lead back to what the owner moved on from", async () => {
+    const over = "- [Crypto](links/crypto.md) <https://example.com/crypto> (not anymore) why: old love";
+    world.files.set("index.md", `${INDEX}${over}\n`.replace(/links\/map-[2-5]\.md\) <[^>]+>/g, "$& (not anymore)"));
+    find = { ...find, because: ["links/crypto.md"] };
+    await runSchedule();
+    const asked = JSON.stringify(world.asked[0]?.messages);
+    const part = (tag: string) => asked.split(`<${tag}>`)[1]?.split(`</${tag}>`)[0] ?? "";
+    expect(part("seeds")).toContain("Map 1");
+    expect(part("seeds")).not.toMatch(/Crypto|Map 2/);
+    expect(part("turned_down")).toContain("Crypto");
+    expect(postcards()).toEqual([]);
+  });
+
+  it("lean on what their links grew into", async () => {
+    world.files.set("fruit.md", "- Densha grew from a train map");
+    await runSchedule();
+    expect(JSON.stringify(world.asked[0]?.messages)).toContain("Densha grew from a train map");
+  });
+
   it("are all the schedule does: one question, and nothing written", async () => {
     await runSchedule();
     expect(world.asked).toHaveLength(1);
@@ -81,5 +103,60 @@ describe("postcards", () => {
     world.files.set("index.md", INDEX.split("\n").slice(0, 4).join("\n"));
     await runSchedule();
     expect(world.asked).toEqual([]);
+  });
+});
+
+describe("old friends, on Thursdays", () => {
+  const OLD = "links/2026-06-16-rabbit-hole.md";
+  const entry = (path: string, n: number, rest = "") => `- [Page ${n}](${path}) <https://example.com/old/${n}>${rest}`;
+  const recent = [1, 2, 3, 4, 5].map((n) => entry(`links/2026-12-2${n}-page.md`, n));
+
+  beforeEach(() => {
+    world.files.set("index.md", `# Links\n\n${[entry(OLD, 9, " why: totally forgot about this"), ...recent].join("\n")}\n`);
+    world.claude = () => JSON.stringify({ path: OLD, line: "it kept your place." });
+  });
+
+  it("bring back an old save, with its date and the owner's own words", async () => {
+    await runSchedule(THURSDAY);
+    expect(postcards()[0]?.text).toBe(
+      'an old friend: <a href="https://example.com/old/9">Page 9</a>\nit kept your place.\n\nyou saved it on 2026-06-16.\nyou said: totally forgot about this',
+    );
+    expect(postcards()[0]?.reply_markup?.inline_keyboard[0]?.map(({ callback_data }) => callback_data)).toEqual(["still", "over"]);
+    expect(world.asked[0]?.tools).toBeUndefined();
+  });
+
+  it("do not offer the same save two weeks running", async () => {
+    const olds = [1, 2, 3, 4].map((n) => entry(`links/2026-06-1${n}-old.md`, 10 + n));
+    world.files.set("index.md", `# Links\n\n${[...olds, ...recent].join("\n")}\n`);
+    const offered = async (when: Date): Promise<string[]> => {
+      world.asked.length = 0;
+      await runSchedule(when);
+      const old = JSON.stringify(world.asked[0]?.messages).split("<old_saves>")[1]?.split("</old_saves>")[0] ?? "";
+      return old.match(/links\/[\w-]+\.md/g) ?? [];
+    };
+    const first = await offered(THURSDAY);
+    const second = await offered(new Date(THURSDAY.getTime() + 7 * 24 * 60 * 60 * 1000));
+    expect(first.length).toBeGreaterThan(0);
+    expect(second.length).toBeGreaterThan(0);
+    expect(second.filter((path) => first.includes(path))).toEqual([]);
+  });
+
+  it("fit in one Telegram message however much the owner once wrote", async () => {
+    world.files.set("index.md", `# Links\n\n${[entry(OLD, 9, ` why: ${"so much to say ".repeat(400)}`), ...recent].join("\n")}\n`);
+    await runSchedule(THURSDAY);
+    expect(postcards()[0]?.text?.length).toBeLessThan(1000);
+  });
+
+  it("are not sent when the AI names a save that is not old", async () => {
+    world.claude = () => JSON.stringify({ path: "links/2026-12-21-page.md", line: "hm." });
+    await runSchedule(THURSDAY);
+    expect(postcards()).toEqual([]);
+  });
+
+  it.each(["(still)", "(not anymore)"])("give way to a new find once every old save is answered: %s", async (mark) => {
+    world.files.set("index.md", `# Links\n\n${[entry(OLD, 9, ` ${mark}`), ...recent].join("\n")}\n`);
+    world.claude = () => JSON.stringify({ ...find, because: ["links/2026-12-21-page.md"] });
+    await runSchedule(THURSDAY);
+    expect(postcards()[0]?.text).toContain("The Tide Clock");
   });
 });

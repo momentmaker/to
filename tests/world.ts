@@ -48,8 +48,31 @@ export interface World {
   telegramDown?: boolean;
   readOnly?: boolean;
   isPublic?: boolean;
+  /** What the browser sees at each address. Anything else fails to load. */
+  sights: Record<string, { status?: number; html?: string; picture?: string; neverLoaded?: boolean; busyFirst?: boolean }>;
+  looked: string[];
 }
 
+export const PICTURE = btoa("\xff\xd8 a jpeg");
+
+export function browserFor(world: World): BrowserRun {
+  return {
+    async quickAction(_action: string, { url }: { url: string }) {
+      world.looked.push(url);
+      const sight = world.sights[url];
+      if (!sight) return Response.json({ success: false, errors: [{ message: "could not load" }] }, { status: 422 });
+      if (sight.busyFirst) {
+        sight.busyFirst = false;
+        return Response.json({ success: false }, { status: 429, headers: { "retry-after": "0" } });
+      }
+      const { status = 200, html = "", picture = PICTURE } = sight;
+      const finalUrl = sight.neverLoaded ? undefined : url;
+      return Response.json({ success: true, result: { content: html, screenshot: picture }, meta: { status, title: "", finalUrl } });
+    },
+  } as unknown as BrowserRun;
+}
+
+const isPicture = (path: string) => path.endsWith(".jpg");
 const fromBase64 = (contents: string) => new TextDecoder().decode(Uint8Array.from(atob(contents), (c) => c.charCodeAt(0)));
 
 export function createWorld(files: Record<string, string> = {}): World {
@@ -58,6 +81,8 @@ export function createWorld(files: Record<string, string> = {}): World {
     commits: [],
     sent: [],
     asked: [],
+    sights: {},
+    looked: [],
     claude: () => "another hand-made thing, like the last one.",
   };
   const head = () => `commit-${world.commits.length}`;
@@ -78,7 +103,10 @@ export function createWorld(files: Record<string, string> = {}): World {
         const { expectedHeadOid, fileChanges, message } = variables.input;
         if (world.readOnly) return HttpResponse.json({ data: null, errors: [{ type: "FORBIDDEN", message: "Resource not accessible by personal access token" }] });
         if (expectedHeadOid !== head()) return HttpResponse.json({ data: null, errors: [{ type: "STALE_DATA", message: "branch moved" }] });
-        for (const { path, contents } of fileChanges.additions) world.files.set(path, fromBase64(contents));
+        for (const { path, contents } of fileChanges.additions) world.files.set(path, isPicture(path) ? contents : fromBase64(contents));
+        if (fileChanges.deletions.some(({ path }: { path: string }) => !world.files.has(path))) {
+          return HttpResponse.json({ data: null, errors: [{ type: "UNPROCESSABLE", message: "A path was requested for deletion which does not exist" }] });
+        }
         for (const { path } of fileChanges.deletions) world.files.delete(path);
         world.commits.push(message.headline);
         if (world.failAfterCommit) {
@@ -89,7 +117,8 @@ export function createWorld(files: Record<string, string> = {}): World {
       }
       if (variables.expression) {
         const text = world.files.get(variables.expression.split(":").slice(1).join(":"));
-        return HttpResponse.json({ data: { repository: { object: text === undefined ? null : { text, isTruncated: false } } } });
+        const isBinary = isPicture(variables.expression);
+        return HttpResponse.json({ data: { repository: { object: text === undefined ? null : { text: isBinary ? null : text, isTruncated: false } } } });
       }
       return HttpResponse.json({ data: { repository: { isPrivate: !world.isPublic, ref: { target: { oid: head() } } } } });
     }),
@@ -115,4 +144,4 @@ export function createWorld(files: Record<string, string> = {}): World {
   return world;
 }
 
-export const linkFiles = (world: World) => [...world.files.keys()].filter((path) => path.startsWith("links/"));
+export const linkFiles = (world: World) => [...world.files.keys()].filter((path) => path.startsWith("links/") && !isPicture(path));
