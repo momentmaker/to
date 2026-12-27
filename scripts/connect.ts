@@ -5,5 +5,8 @@ if (!workerUrl?.startsWith("https://")) throw new Error("usage: npm run connect 
 
 const body = new URLSearchParams({ secret: readSettings().TELEGRAM_WEBHOOK_SECRET ?? "" });
 const response = await fetch(new URL("/connect", workerUrl), { method: "POST", body });
-console.log((await response.text()).trim());
-process.exitCode = response.ok ? 0 : 1;
+const reply = (await response.text()).trim();
+const connected = response.ok && reply.startsWith("connected.");
+if (connected || !response.ok) console.log(reply);
+else console.error("that address isn't running this version of the bot. check it, run npm run deploy, then try again. nothing was changed.");
+process.exitCode = connected ? 0 : 1;
