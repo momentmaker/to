@@ -1,7 +1,7 @@
 # v2: a home for the owner's taste
 
 **Date:** 2026-12-27
-**Status:** Done. Released as v2.0.0 on 2026-12-27. Setup was made easier in v2.1.0
+**Status:** Done. Released as v2.0.0 on 2026-12-27. Easier setup and the three senses follow in v2.1.0
 
 ## North star
 
